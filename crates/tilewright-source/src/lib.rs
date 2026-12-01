@@ -41,6 +41,7 @@ mod defs;
 mod diagnostic;
 mod files;
 pub mod index;
+mod movement;
 mod plane;
 mod profile;
 mod read;
@@ -59,6 +60,7 @@ use diagnostic::Diagnostics;
 pub use diagnostic::{Code, Diagnostic};
 pub use files::{SourceFile, is_jsonc_path};
 pub use index::ReferenceIndex;
+pub use movement::{Edge, Edges, Move};
 pub use read::{is_identifier, is_namespace};
 pub use schema::{FieldSpec, FieldType, MAXIMUM_FIELD_DEPTH, MAXIMUM_LIST_ITEMS, Schema};
 pub use transitions::{ResolvedChunk, TerrainSource, Transitions};
@@ -242,10 +244,20 @@ pub enum Projection {
     TopDown { tile_size: u32 },
 }
 
-/// Movement analysis rules for the editor; the format does not interpret them.
+/// The profile's movement limits, which the reference rule of
+/// `docs/spec/FORMAT.md` section 5.1 interprets for analysis tools:
+/// [`Movement::step`] judges one move between side neighbours, and
+/// [`Movement::edges`] (or [`Profile::movement_edges`]) every judged edge
+/// of a layer. Whether a tile can be stood on and what a fall costs are
+/// the game's, and a game may move differently.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Movement {
+    /// The largest climb or drop between side neighbours that is a step,
+    /// 0 to 4,294,967,295 (no limit).
     pub max_step: u32,
+    /// The height one fall covers: a drop `d` larger than `max_step`
+    /// counts `ceil(|d| / fall_unit)` falls. 1 to 4,294,967,295; 0, which
+    /// no loaded profile holds, counts as 1.
     pub fall_unit: u32,
 }
 

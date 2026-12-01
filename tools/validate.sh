@@ -18,6 +18,10 @@ if [[ -z ${crate_version_base} || ${crate_version_base} =~ ^0+$ ]]; then
 fi
 python3 tools/crates/prepare.py check-version --base "${crate_version_base}"
 
+# The movement rule's test vectors are what their generator writes
+# (fixtures/movement/README.md).
+python3 fixtures/movement/generate.py | cmp - fixtures/movement/vectors.json
+
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace --all-targets
