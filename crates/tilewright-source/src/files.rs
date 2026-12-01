@@ -870,6 +870,20 @@ mod tests {
         root
     }
 
+    /// Held around every child-process spawn in this module and for the
+    /// whole lock test, so the two never overlap. A spawned child holds a
+    /// copy of every open descriptor until it execs (`O_CLOEXEC` closes them
+    /// only then), and a `flock` lasts until every copy is closed: a lock
+    /// dropped while another test is spawning can still be held when the
+    /// lock test takes it again.
+    static SPAWNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn spawning() -> std::sync::MutexGuard<'static, ()> {
+        SPAWNING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// The link prefix a refusal names.
     fn link<T>(result: Result<T, Refused>) -> String {
         match result {
@@ -1123,10 +1137,13 @@ mod tests {
                 symlink(outside.path().join("elsewhere"), at("to-directory")).unwrap();
                 symlink(outside.path().join("nothing"), at("dangling")).unwrap();
                 symlink("file", at("relative")).unwrap();
-                let fifo = std::process::Command::new("mkfifo")
-                    .arg(at("fifo"))
-                    .status()
-                    .unwrap();
+                let fifo = {
+                    let _spawning = spawning();
+                    std::process::Command::new("mkfifo")
+                        .arg(at("fifo"))
+                        .status()
+                        .unwrap()
+                };
                 assert!(fifo.success());
                 let names = [
                     "new",
@@ -1661,6 +1678,7 @@ x 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
 
     #[test]
     fn the_lock_excludes_a_second_holder() {
+        let _spawning = spawning();
         let directory = tree();
         let root = super::beneath::Root::new(directory.path());
         let other = super::beneath::Root::new(directory.path());
