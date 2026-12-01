@@ -272,11 +272,6 @@ fn a_fall_unit_of_zero_counts_as_one() {
 
 #[test]
 fn content() {
-    let plane = read_plane(&Value::Array {
-        items: Vec::new(),
-        span: tilewright_jsonc::Span { start: 0, end: 0 },
-    });
-    assert!(plane.chunks.is_empty());
     let empty = Chunk {
         path: String::new(),
         ground: vec![Grid {
@@ -294,6 +289,9 @@ fn content() {
     let mut zoned = empty.clone();
     zoned.zones.cells = vec![1];
     assert!(zoned.has_content());
+    let mut painted = empty.clone();
+    painted.ground[0].cells[0] = 1;
+    assert!(painted.has_content());
     let mut placed = empty;
     placed.objects.push(object(0));
     assert!(placed.has_content());
@@ -315,19 +313,36 @@ fn chunks_beyond_the_coordinate_range() {
         objects: Vec::new(),
     };
     raised.heights[0] = 1;
-    let last = i64::MAX / 32 - 1;
-    plane.chunks.insert((0, last, 0), raised.clone());
-    plane.chunks.insert((0, last + 1, 0), raised.clone());
-    plane.chunks.insert((0, i64::MAX, 0), raised.clone());
-    plane.chunks.insert((0, 0, i64::MIN), raised);
+    // The last chunks whose tiles have 64-bit coordinates, each with a
+    // chunk with content just past it, which must neither be judged nor
+    // overflow the coordinates of an edge into it.
+    let high = i64::MAX / 32;
+    let low = i64::MIN / 32;
+    let last = high - 1;
+    for (cx, cy) in [
+        (last, 0),
+        (high, 0),
+        (high + 1, 0),
+        (high, high),
+        (high, high + 1),
+        (low, 0),
+        (low - 1, 0),
+        (0, low - 1),
+        (i64::MAX, 0),
+        (0, i64::MIN),
+    ] {
+        plane.chunks.insert((0, cx, cy), raised.clone());
+    }
     let movement = Movement {
         max_step: 0,
         fall_unit: 1,
     };
     let edges: Vec<Edge> = movement.edges(&plane, 0).collect();
-    // The two chunks in range are judged whole, and so is the border
-    // between them; the others are not.
-    assert_eq!(edges.len(), 2 * 2 * 32 * 31 + 32);
+    // The four chunks in range are judged whole, and so is the border
+    // between the two that touch; the others are not.
+    assert_eq!(edges.len(), 4 * 2 * 32 * 31 + 32);
+    assert_eq!(edges.iter().map(|edge| edge.a[0]).min(), Some(i64::MIN));
+    assert_eq!(edges.iter().map(|edge| edge.b[1]).max(), Some(i64::MAX));
     let border = (last + 1) * 32;
     assert!(
         edges

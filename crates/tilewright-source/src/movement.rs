@@ -114,8 +114,8 @@ pub struct Edge {
 /// is. Edges come chunk by chunk in [`Plane::chunks`] order, then by tile,
 /// rows from the lowest y, each tile's edge along x before its edge along
 /// y; the order is not part of the rule. A chunk whose tiles would fall
-/// outside 64-bit coordinates, which no loaded plane holds, counts as
-/// missing.
+/// outside 64-bit coordinates, or whose tiles would not fit a `usize`,
+/// which no loaded plane holds, counts as missing.
 #[derive(Clone, Debug)]
 pub struct Edges<'p> {
     movement: Option<Movement>,
@@ -134,6 +134,8 @@ struct Current<'p> {
     along_y: Option<&'p Chunk>,
     /// The next tile and direction: tile `next / 2`, along x when even.
     next: usize,
+    /// Where `next` ends: two directions for each tile of the chunk.
+    end: usize,
 }
 
 impl<'p> Edges<'p> {
@@ -189,6 +191,14 @@ impl Iterator for Edges<'_> {
                 let Some(origin) = self.origin(cx, cy) else {
                     continue;
                 };
+                // Only a hand-built plane's chunk size could overflow a
+                // 32-bit `usize`; such a chunk counts as missing.
+                let Some(end) = size
+                    .checked_mul(size)
+                    .and_then(|tiles| tiles.checked_mul(2))
+                else {
+                    continue;
+                };
                 let next_x = cx
                     .checked_add(1)
                     .filter(|next| self.origin(*next, cy).is_some());
@@ -201,10 +211,11 @@ impl Iterator for Edges<'_> {
                     along_x: self.content(next_x, Some(cy)),
                     along_y: self.content(Some(cx), next_y),
                     next: 0,
+                    end,
                 });
                 continue;
             };
-            if current.next >= size * size * 2 {
+            if current.next >= current.end {
                 self.current = None;
                 continue;
             }

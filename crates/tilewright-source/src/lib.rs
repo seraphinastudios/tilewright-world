@@ -256,7 +256,8 @@ pub struct Movement {
     /// 0 to 4,294,967,295 (no limit).
     pub max_step: u32,
     /// The height one fall covers: a drop `d` larger than `max_step`
-    /// counts `ceil(|d| / fall_unit)` falls. 1 to 4,294,967,295.
+    /// counts `ceil(|d| / fall_unit)` falls. 1 to 4,294,967,295; 0, which
+    /// no loaded profile holds, counts as 1.
     pub fall_unit: u32,
 }
 
