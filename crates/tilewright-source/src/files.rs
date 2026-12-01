@@ -870,15 +870,16 @@ mod tests {
         root
     }
 
-    /// Held around every child-process spawn in this module and for the
-    /// whole lock test, so the two never overlap. A spawned child holds a
+    /// Held around every child-process spawn in this test binary and for
+    /// the whole lock test, so the two never overlap; a spawn added in
+    /// another module must take it too. A spawned child holds a
     /// copy of every open descriptor until it execs (`O_CLOEXEC` closes them
     /// only then), and a `flock` lasts until every copy is closed: a lock
     /// dropped while another test is spawning can still be held when the
     /// lock test takes it again.
     static SPAWNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-    fn spawning() -> std::sync::MutexGuard<'static, ()> {
+    pub(crate) fn spawning() -> std::sync::MutexGuard<'static, ()> {
         SPAWNING
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
