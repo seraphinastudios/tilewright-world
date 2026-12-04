@@ -1,7 +1,12 @@
 name: Pull Request Policy
 
 on:
-  pull_request_target:
+  # pull_request, not pull_request_target: GitHub blocks pull_request_target
+  # on public repositories by default since 2026-12-02, and this check only
+  # reads the PR title, so it needs no write token or secrets. The workflow
+  # file runs from the PR's merge ref, so a PR can change it: review every
+  # edit under .github/workflows.
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
