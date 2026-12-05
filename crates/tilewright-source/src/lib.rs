@@ -20,7 +20,8 @@
 //! names something before it is removed or renamed ([`index`]). A
 //! [`World`] lists the files its revision covers ([`World::files`]).
 //! [`load_next`] and [`load_indexed_next`] load a later revision from a
-//! world loaded before, parsing only the chunk files that changed.
+//! world loaded before: every file is read and hashed again, and when
+//! nothing but chunk files changed, only the changed chunks are parsed.
 //!
 //! The root path is resolved as the caller gives it and may be a link;
 //! nothing beneath it is followed. On Unix every path component beneath the

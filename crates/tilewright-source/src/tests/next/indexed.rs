@@ -14,6 +14,7 @@ use crate::{
     tests::{copy_tree, fixture, workspace},
 };
 use std::{collections::BTreeMap, fs, path::Path};
+use tilewright_jsonc::Limits;
 
 type Indexed = Result<(World, ReferenceIndex), Vec<Diagnostic>>;
 
@@ -278,6 +279,41 @@ fn a_changed_definition_or_plane_document_takes_nothing() {
         assert!(result.is_ok(), "{path}");
         assert_eq!((counts.taken, counts.copied), (0, 0), "{path}");
     }
+}
+
+#[test]
+fn a_base_loaded_under_other_limits_takes_nothing() {
+    let (directory, _) = loaded();
+    let source = SourceRoot::new(directory.path());
+    let tighter = LoadOptions {
+        limits: Limits {
+            max_values: 100_000,
+            ..Limits::default()
+        },
+        ..LoadOptions::default()
+    };
+    let base = load_indexed_in(&source, &tighter, &Overlay::new()).unwrap();
+    let (result, counts) = compare(
+        directory.path(),
+        &LoadOptions::default(),
+        (&base.0, &base.1),
+        &Overlay::new(),
+    );
+    assert!(result.is_ok());
+    assert_eq!((counts.taken, counts.copied), (0, 0));
+    // A chunk that fits the base's limits but not the next load's is
+    // refused, as a full indexed load refuses it.
+    let (base, index) = indexed(directory.path());
+    let small = LoadOptions {
+        limits: Limits {
+            max_input_bytes: 1_000,
+            ..Limits::default()
+        },
+        ..LoadOptions::default()
+    };
+    let (result, counts) = compare(directory.path(), &small, (&base, &index), &Overlay::new());
+    assert!(result.is_err());
+    assert_eq!((counts.taken, counts.copied), (0, 0));
 }
 
 #[test]
