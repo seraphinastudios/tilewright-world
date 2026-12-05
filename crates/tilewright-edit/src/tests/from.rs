@@ -310,7 +310,7 @@ fn large_world_plan_and_publish() {
         let plan_in = started.elapsed();
         let started = Instant::now();
         plan_in_within_detailed(&source, &edit(value, true), &options, Budgets::default()).unwrap();
-        let plan_in_uid = started.elapsed();
+        let plan_in_addressed = started.elapsed();
         let started = Instant::now();
         plan_from_within_detailed(
             &source,
@@ -320,7 +320,7 @@ fn large_world_plan_and_publish() {
             Budgets::default(),
         )
         .unwrap();
-        let plan_from_uid = started.elapsed();
+        let plan_from_addressed = started.elapsed();
         let started = Instant::now();
         let plan = plan_from_within_detailed(
             &source,
@@ -337,13 +337,13 @@ fn large_world_plan_and_publish() {
         world = plan.world().clone();
         for (best, found) in
             best.iter_mut()
-                .zip([plan_in, plan_from, plan_in_uid, plan_from_uid, published])
+                .zip([plan_in, plan_from, plan_in_addressed, plan_from_addressed, published])
         {
             *best = (*best).min(found);
         }
     }
-    let [plan_in, plan_from, plan_in_uid, plan_from_uid, published] = best;
+    let [plan_in, plan_from, plan_in_addressed, plan_from_addressed, published] = best;
     println!(
-        "large world: {chunks} chunks; one cell: plan_in {plan_in:.1?}, plan_from {plan_from:.1?}; one cell and a uid: plan_in {plan_in_uid:.1?}, plan_from {plan_from_uid:.1?}; publish {published:.1?}"
+        "large world: {chunks} chunks; one cell: plan_in {plan_in:.1?}, plan_from {plan_from:.1?}; one cell and an addressed object: plan_in {plan_in_addressed:.1?}, plan_from {plan_from_addressed:.1?}; publish {published:.1?}"
     );
 }
