@@ -510,6 +510,16 @@ outside `planes/*/layers/` changed, was added or was removed, or the base
 was loaded under other JSONC limits: then every file is parsed. Load the
 base with the same limits, or nothing is saved.
 
+A caller that also keeps the world's reference index can load the next
+revision with its index with `tilewright_source::load_indexed_next`,
+which gives exactly what `load_indexed_in` gives, the same world and the
+same index, or the same diagnostics. It takes chunks under the same
+conditions as `load_next`, and copies the references of each chunk it
+takes from the base index instead of parsing the chunk again. The index
+must be the one loaded with the base world: one loaded from a tree with
+another source digest saves nothing, and the tree is loaded and indexed
+in full.
+
 Publishing:
 
 1. takes the source root's exclusive lock (an advisory `flock` of the root

@@ -502,7 +502,7 @@ fn read_layers(
                 Read::Unchanged => {
                     if let Some(chunk) = reuse
                         .as_deref_mut()
-                        .and_then(|reuse| reuse.take(&plane.id, key))
+                        .and_then(|reuse| reuse.take(&plane.id, key, references))
                     {
                         plane.chunks.insert(key, chunk);
                     }

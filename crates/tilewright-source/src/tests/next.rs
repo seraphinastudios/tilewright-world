@@ -13,6 +13,8 @@ use crate::{
 use std::{collections::BTreeMap, fs, path::Path};
 use tilewright_jsonc::Limits;
 
+mod indexed;
+
 /// A small deterministic generator (xorshift64), so a failure replays.
 struct Random(u64);
 

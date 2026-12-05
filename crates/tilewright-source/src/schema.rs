@@ -7,7 +7,7 @@ use crate::diagnostic::Diagnostics;
 use crate::{
     Code, Diagnostic, FieldValue, Plane,
     files::Tree,
-    index::{Holder, Recorder, Role, Site, Target, message},
+    index::{ChunkKey, Copier, Holder, Recorder, Role, Site, Target, message},
     read::{Reader, is_identifier},
     uid::Claims,
 };
@@ -608,6 +608,15 @@ impl References {
             recorder.record_field(site, types, path);
         }
         self.resolves(&site.target)
+    }
+
+    /// Copies the references `copier`'s base index records for the chunk
+    /// at `key` of `plane`, a chunk taken from the base world, while the
+    /// load still records.
+    pub fn copy_chunk(&self, copier: &mut Copier<'_>, plane: &str, key: ChunkKey) {
+        if let Some(mut recorder) = self.recorder() {
+            copier.copy_chunk(&mut recorder, plane, key);
+        }
     }
 
     /// Checks a reference whose problem is reported on its file as a

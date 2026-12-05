@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 //! Taking unchanged chunks from a world loaded before, for
-//! [`load_next`](crate::load_next).
+//! [`load_next`](crate::load_next), and with their references from its
+//! index, for [`load_indexed_next`](crate::load_indexed_next).
 //!
 //! A chunk is taken when its file has the length and SHA-256 its base
 //! read, and every file read that is not a chunk is as the base read it:
@@ -10,9 +11,14 @@
 //! as they did, so the chunk checks as it did, except for its uids. Uids
 //! are unique in the whole world: a uid of a chunk read again that a
 //! taken chunk also holds makes the load start again without a base, so
-//! that the duplicate is reported where a full load reports it.
+//! that the duplicate is reported where a full load reports it. A load
+//! that records its references copies those of each chunk taken from the
+//! base's index (see [`Copier`]).
 
-use crate::{Chunk, ObjectLocation, Plane, SourceFile, World, files::Tree, uid};
+use crate::{
+    Chunk, ObjectLocation, Plane, ReferenceIndex, SourceFile, World, files::Tree, index::Copier,
+    schema::References, uid,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What a load takes from its base.
@@ -23,6 +29,8 @@ pub(crate) struct Reuse<'b> {
     started: bool,
     /// The chunks taken, by plane and key.
     taken: BTreeSet<(&'b str, (i32, i64, i64))>,
+    /// The index loaded with `base`, when the load records its references.
+    copier: Option<Copier<'b>>,
 }
 
 #[cfg(test)]
@@ -41,11 +49,15 @@ fn in_layers(path: &str) -> bool {
 }
 
 impl<'b> Reuse<'b> {
-    pub fn new(base: &'b World) -> Self {
+    /// What a load takes from `base`. A load that records its references
+    /// passes `index`, the index loaded with `base`, from which it copies
+    /// the references of each chunk taken.
+    pub fn new(base: &'b World, index: Option<&'b ReferenceIndex>) -> Self {
         Self {
             base,
             started: false,
             taken: BTreeSet::new(),
+            copier: index.map(Copier::new),
         }
     }
 
@@ -79,11 +91,21 @@ impl<'b> Reuse<'b> {
             .flatten()
     }
 
-    /// Takes `base`'s chunk at `key` of `plane`, whose file read unchanged.
-    pub fn take(&mut self, plane: &str, key: (i32, i64, i64)) -> Option<Chunk> {
+    /// Takes `base`'s chunk at `key` of `plane`, whose file read
+    /// unchanged, and copies its references into `references` from the
+    /// base's index when the load records them.
+    pub fn take(
+        &mut self,
+        plane: &str,
+        key: (i32, i64, i64),
+        references: &References,
+    ) -> Option<Chunk> {
         let (plane, chunks) = self.base.planes().get_key_value(plane)?;
         let chunk = chunks.chunks.get(&key)?;
         self.taken.insert((plane.as_str(), key));
+        if let Some(copier) = &mut self.copier {
+            references.copy_chunk(copier, plane, key);
+        }
         #[cfg(test)]
         TAKEN.set(TAKEN.get() + 1);
         Some(chunk.clone())
