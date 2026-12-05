@@ -32,7 +32,7 @@ use std::{
     io::Read as _,
     rc::Rc,
 };
-use tilewright_jsonc::{Document, ErrorCode};
+use tilewright_jsonc::{Document, ErrorCode, Limits};
 
 /// Why a path beneath the root could not be used.
 #[derive(Debug)]
@@ -80,6 +80,16 @@ pub(crate) fn components(path: &str) -> Vec<&str> {
 pub(crate) struct Source {
     pub path: String,
     pub document: Document,
+}
+
+/// What [`Tree::document_unless`] found.
+pub(crate) enum Read {
+    /// The document, parsed.
+    Parsed(Source),
+    /// The bytes it was told were unchanged; they were not parsed.
+    Unchanged,
+    /// Nothing usable; why is reported.
+    Failed,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -560,16 +570,26 @@ impl<'o> Tree<'o> {
 
     /// Reads and parses a JSONC document. Every problem is reported.
     pub fn document(&mut self, path: &str) -> Option<Source> {
+        match self.document_unless(path, None) {
+            Read::Parsed(source) => Some(source),
+            Read::Unchanged | Read::Failed => None,
+        }
+    }
+
+    /// Reads a JSONC document as [`Tree::document`] does, counting and
+    /// digesting it the same way, but does not parse it when its length
+    /// and SHA-256 are `unchanged`: then it is [`Read::Unchanged`].
+    pub fn document_unless(&mut self, path: &str, unchanged: Option<SourceFile>) -> Read {
         if self.stopped() {
             self.diagnostics.skip();
-            return None;
+            return Read::Failed;
         }
         match self.overlay.get(path) {
-            Some(Some(text)) => return self.overlay_document(path, text),
+            Some(Some(text)) => return self.overlay_document(path, text, unchanged),
             Some(None) => {
                 self.diagnostics
                     .push(Diagnostic::file(path, Code::MissingFile, "file is missing"));
-                return None;
+                return Read::Failed;
             }
             None => {}
         }
@@ -579,7 +599,7 @@ impl<'o> Tree<'o> {
             Ok(opened) => opened,
             Err(Refused::Link(link)) => {
                 self.link(&link);
-                return None;
+                return Read::Failed;
             }
             Err(Refused::Unexpected) => {
                 self.diagnostics.push(Diagnostic::file(
@@ -587,12 +607,12 @@ impl<'o> Tree<'o> {
                     Code::UnexpectedFile,
                     "expected a regular file",
                 ));
-                return None;
+                return Read::Failed;
             }
             Err(Refused::Missing) => {
                 self.diagnostics
                     .push(Diagnostic::file(path, Code::MissingFile, "file is missing"));
-                return None;
+                return Read::Failed;
             }
             Err(Refused::Io(error)) => {
                 self.diagnostics.push(Diagnostic::file(
@@ -600,7 +620,7 @@ impl<'o> Tree<'o> {
                     Code::Io,
                     format!("cannot read file: {error}"),
                 ));
-                return None;
+                return Read::Failed;
             }
         };
         let limit = u64::try_from(self.options.limits.max_input_bytes).unwrap_or(u64::MAX);
@@ -610,11 +630,11 @@ impl<'o> Tree<'o> {
                 ErrorCode::InputTooLarge,
                 format!("file is larger than {limit} bytes"),
             ));
-            return None;
+            return Read::Failed;
         }
         if !self.within_budget(length) {
             self.exhaust(path);
-            return None;
+            return Read::Failed;
         }
         // Read at most one byte past the file limit or the remaining budget,
         // so a file that grows after the size check cannot force an
@@ -632,7 +652,7 @@ impl<'o> Tree<'o> {
                     Code::Io,
                     format!("cannot read file: {error}"),
                 ));
-                return None;
+                return Read::Failed;
             }
         };
         let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
@@ -642,18 +662,18 @@ impl<'o> Tree<'o> {
                 ErrorCode::InputTooLarge,
                 format!("file is larger than {limit} bytes"),
             ));
-            return None;
+            return Read::Failed;
         }
         if !self.within_budget(length) {
             self.exhaust(path);
-            return None;
+            return Read::Failed;
         }
-        self.parse(path, bytes)
+        self.parse(path, bytes, unchanged)
     }
 
     /// Reads an overlay file under the same limits and budget as a file on
     /// disk.
-    fn overlay_document(&mut self, path: &str, text: &str) -> Option<Source> {
+    fn overlay_document(&mut self, path: &str, text: &str, unchanged: Option<SourceFile>) -> Read {
         let limit = u64::try_from(self.options.limits.max_input_bytes).unwrap_or(u64::MAX);
         let length = u64::try_from(text.len()).unwrap_or(u64::MAX);
         if length > limit {
@@ -662,27 +682,29 @@ impl<'o> Tree<'o> {
                 ErrorCode::InputTooLarge,
                 format!("file is larger than {limit} bytes"),
             ));
-            return None;
+            return Read::Failed;
         }
         if !self.within_budget(length) {
             self.exhaust(path);
-            return None;
+            return Read::Failed;
         }
-        self.parse(path, text.as_bytes().to_vec())
+        self.parse(path, text.as_bytes().to_vec(), unchanged)
     }
 
-    /// Counts, digests and parses the bytes of a file that fits the budget.
-    fn parse(&mut self, path: &str, bytes: Vec<u8>) -> Option<Source> {
+    /// Counts, digests and parses the bytes of a file that fits the budget,
+    /// unless they are `unchanged`.
+    fn parse(&mut self, path: &str, bytes: Vec<u8>, unchanged: Option<SourceFile>) -> Read {
         let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
         self.files += 1;
         self.bytes = self.bytes.saturating_add(length);
-        self.digests.insert(
-            path.to_owned(),
-            SourceFile {
-                length,
-                sha256: Sha256::digest(&bytes).into(),
-            },
-        );
+        let file = SourceFile {
+            length,
+            sha256: Sha256::digest(&bytes).into(),
+        };
+        self.digests.insert(path.to_owned(), file);
+        if unchanged == Some(file) {
+            return Read::Unchanged;
+        }
         let text = match String::from_utf8(bytes) {
             Ok(text) => text,
             Err(error) => {
@@ -691,11 +713,11 @@ impl<'o> Tree<'o> {
                     Code::Encoding,
                     format!("not UTF-8 at byte {}", error.utf8_error().valid_up_to()),
                 ));
-                return None;
+                return Read::Failed;
             }
         };
         match Document::parse(text.as_str(), &self.options.limits) {
-            Ok(document) => Some(Source {
+            Ok(document) => Read::Parsed(Source {
                 path: path.to_owned(),
                 document,
             }),
@@ -708,9 +730,19 @@ impl<'o> Tree<'o> {
                     error.code,
                     "invalid JSONC",
                 ));
-                None
+                Read::Failed
             }
         }
+    }
+
+    /// The document limits of the load.
+    pub fn limits(&self) -> Limits {
+        self.options.limits
+    }
+
+    /// The files read so far, by path.
+    pub fn read_so_far(&self) -> &BTreeMap<String, SourceFile> {
+        &self.digests
     }
 
     /// SHA-256 over every file read: for each path in byte order, the UTF-8

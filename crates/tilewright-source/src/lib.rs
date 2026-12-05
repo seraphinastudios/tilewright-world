@@ -42,6 +42,7 @@ mod diagnostic;
 mod files;
 pub mod index;
 mod movement;
+mod next;
 mod plane;
 mod profile;
 mod read;
@@ -121,7 +122,7 @@ impl Default for LoadOptions {
 /// let planes = world.planes; // the fields are private
 /// # }
 /// ```
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct World {
     profile: Profile,
     planes: BTreeMap<String, Plane>,
@@ -129,6 +130,21 @@ pub struct World {
     object_uids: BTreeMap<String, ObjectLocation>,
     source_digest: [u8; 32],
     files: BTreeMap<String, SourceFile>,
+    /// The document limits it was loaded under, within the format's, which
+    /// [`load_next`] must match to take anything from it. Not part of its
+    /// value: two worlds are equal whatever limits they were loaded under.
+    limits: Limits,
+}
+
+impl PartialEq for World {
+    fn eq(&self, other: &Self) -> bool {
+        self.profile == other.profile
+            && self.planes == other.planes
+            && self.definitions == other.definitions
+            && self.object_uids == other.object_uids
+            && self.source_digest == other.source_digest
+            && self.files == other.files
+    }
 }
 
 impl World {
@@ -599,7 +615,45 @@ pub fn load_edited_in(
     options: &LoadOptions,
     overlay: &Overlay,
 ) -> Result<World, Vec<Diagnostic>> {
-    load_recording(root, options, overlay, false).map(|(world, _)| world)
+    load_recording(root, options, overlay, (false, None)).map(|(world, _)| world)
+}
+
+/// Loads the next revision of a world: the tree of an opened root, with
+/// `overlay` applied, as [`load_edited_in`] loads it, given `base`, a world
+/// loaded before, such as the revision an edit started from. The result
+/// is the one [`load_edited_in`] gives with the same arguments, the same
+/// world or the same diagnostics, whatever `base` is; `base` only saves
+/// work.
+///
+/// Every file is read and hashed again, so a file changed since `base`
+/// was loaded, by anyone, is found exactly as a full load finds it. What
+/// is saved is parsing: when the profile, the definitions, the
+/// transitions and every plane's documents read with the same bytes as
+/// for `base`, and `base` was loaded under the same document limits, a
+/// chunk file whose length and SHA-256 are those `base` read is not
+/// parsed, and `base`'s chunk is taken. Such a chunk checks as it did for
+/// `base`, as everything it names reads as it did, except for its uids,
+/// which must be unique in the whole world: when a chunk parsed again
+/// holds a uid that a chunk taken holds, the tree is loaded again without
+/// `base`, so the duplicate is reported where a full load reports it.
+/// When any of those other files differs, or the limits do, every file is
+/// parsed, as in a full load.
+///
+/// The cost is then about that of reading and hashing the tree, listing
+/// its directories, parsing the changed chunks and the files that are not
+/// chunks, and copying `base`'s chunks and uid index.
+///
+/// # Errors
+/// Returns every diagnostic found, sorted by path and position, as
+/// [`load_edited_in`] does.
+pub fn load_next(
+    root: &SourceRoot,
+    options: &LoadOptions,
+    base: &World,
+    overlay: &Overlay,
+) -> Result<World, Vec<Diagnostic>> {
+    let base = (base.limits == within_format(options.limits)).then_some(base);
+    load_recording(root, options, overlay, (false, base)).map(|(world, _)| world)
 }
 
 /// Loads the tree of an opened root as [`load_edited_in`] does, and also
@@ -639,7 +693,7 @@ pub fn load_indexed_in(
     options: &LoadOptions,
     overlay: &Overlay,
 ) -> Result<(World, ReferenceIndex), Vec<Diagnostic>> {
-    load_recording(root, options, overlay, true).map(|(world, recorder)| {
+    load_recording(root, options, overlay, (true, None)).map(|(world, recorder)| {
         (
             world,
             recorder.map(index::Recorder::finish).unwrap_or_default(),
@@ -647,13 +701,16 @@ pub fn load_indexed_in(
     })
 }
 
-/// Loads the tree, recording its references when `record` is set.
+/// Loads the tree, recording its references when `record` is set, and
+/// taking unchanged chunks from `base` as [`load_next`] does. A load that
+/// records takes nothing from `base`, whose references were not recorded.
 fn load_recording(
     root: &SourceRoot,
     options: &LoadOptions,
     overlay: &Overlay,
-    record: bool,
+    (record, base): (bool, Option<&World>),
 ) -> Result<(World, Option<index::Recorder>), Vec<Diagnostic>> {
+    let base = base.filter(|_| !record);
     // At least one diagnostic is kept, so a failed load always says why.
     let options = &LoadOptions {
         limits: within_format(options.limits),
@@ -692,7 +749,20 @@ fn load_recording(
     let mut diagnostics = Diagnostics::new(options.maximum_diagnostics);
     let mut tree = files::Tree::in_root(root.platform(), options, overlay, diagnostics.total());
     let mut references = schema::References::new(record, diagnostics.total());
-    let world = load_tree(&mut tree, &mut references, &mut diagnostics);
+    let mut reuse = base.map(next::Reuse::new);
+    let world = load_tree(
+        &mut tree,
+        (&mut references, reuse.as_mut()),
+        &mut diagnostics,
+    );
+    // A uid read again that a chunk taken holds is a duplicate, which a
+    // full load reports where it reads the second; so it is loaded fully.
+    if reuse
+        .as_ref()
+        .is_some_and(|reuse| reuse.collides(references.claimed_uids()))
+    {
+        return load_recording(root, options, overlay, (record, None));
+    }
     diagnostics.append(tree.take_diagnostics());
     match world {
         Some(world) if diagnostics.is_empty() => {
@@ -739,7 +809,7 @@ fn within_format(limits: Limits) -> Limits {
 
 fn load_tree(
     tree: &mut files::Tree,
-    references: &mut schema::References,
+    (references, mut reuse): (&mut schema::References, Option<&mut next::Reuse<'_>>),
     diagnostics: &mut Diagnostics,
 ) -> Option<World> {
     let (manifest_path, plane_ids) = profile::read_manifest(tree, references, diagnostics)?;
@@ -754,10 +824,19 @@ fn load_tree(
                 .map(Arc::new);
     }
     let mut planes = BTreeMap::new();
-    for plane in plane::read_planes(tree, &profile, &plane_ids, references, diagnostics) {
+    for plane in plane::read_planes(
+        tree,
+        &profile,
+        &plane_ids,
+        (references, reuse.as_deref_mut()),
+        diagnostics,
+    ) {
         planes.insert(plane.id.clone(), plane);
     }
-    let object_uids = uid::index(&planes);
+    let object_uids = match reuse {
+        Some(reuse) => reuse.index(&planes),
+        None => uid::index(&planes),
+    };
     Some(World {
         profile,
         planes,
@@ -765,6 +844,7 @@ fn load_tree(
         object_uids,
         source_digest: [0; 32],
         files: BTreeMap::new(),
+        limits: tree.limits(),
     })
 }
 

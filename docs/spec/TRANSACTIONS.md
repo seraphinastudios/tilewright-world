@@ -500,6 +500,14 @@ the table above. The path-based `plan` convenience function opens its root
 when called. `SourceRoot::path` and `Plan::root` report the originally
 supplied path for display; reopening it does not preserve root identity.
 
+A caller that keeps the world it loaded can plan from it with
+`tilewright_edit::plan_from`, and load a later revision from it with
+`tilewright_source::load_next`. Both give exactly what `plan_in` and
+`load_edited_in` give: every file is read and hashed again, and only the
+files whose bytes changed are parsed again, unless a file that is not a
+chunk changed, which parses every file. Every check that spans files,
+such as unique uids and references, is made over the whole result.
+
 Publishing:
 
 1. takes the source root's exclusive lock (an advisory `flock` of the root

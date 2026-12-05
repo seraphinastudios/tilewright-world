@@ -7,9 +7,10 @@ use crate::diagnostic::Diagnostics;
 use crate::{
     Anchor, CHUNK_SIZE, Code, Diagnostic, Plane, PlaneKind, Profile, Zone,
     chunk::{ChunkAddress, read_chunk},
-    files::{EntryKind, Tree, ignored, join},
+    files::{EntryKind, Read, Tree, ignored, join},
     index::Site,
     index::{Holder, Role, Target},
+    next::Reuse,
     read::Reader,
     schema::{References, read_fields},
     stairwell::read_stairwells,
@@ -28,11 +29,14 @@ pub(crate) fn canonical_integer(text: &str) -> Option<i64> {
     if canonical { text.parse().ok() } else { None }
 }
 
+/// Reads the planes the manifest lists. With `reuse`, a chunk file whose
+/// bytes are those its base read may not be parsed again (see
+/// [`Reuse`]).
 pub(crate) fn read_planes(
     tree: &mut Tree<'_>,
     profile: &Profile,
     plane_ids: &[String],
-    references: &mut References,
+    (references, mut reuse): (&mut References, Option<&mut Reuse<'_>>),
     diagnostics: &mut Diagnostics,
 ) -> Vec<Plane> {
     let listed: BTreeSet<&str> = plane_ids.iter().map(String::as_str).collect();
@@ -77,6 +81,10 @@ pub(crate) fn read_planes(
             planes.push((plane, has_layers, directory));
         }
     }
+    // Every file but the chunks has been read by now.
+    if let Some(reuse) = reuse.as_deref_mut() {
+        reuse.start(tree);
+    }
     planes
         .into_iter()
         .map(|(mut plane, has_layers, directory)| {
@@ -84,9 +92,8 @@ pub(crate) fn read_planes(
                 read_layers(
                     tree,
                     profile,
-                    &mut plane,
-                    &directory,
-                    references,
+                    (&mut plane, &directory),
+                    (references, reuse.as_deref_mut()),
                     diagnostics,
                 );
             }
@@ -434,9 +441,8 @@ fn read_anchors(
 fn read_layers(
     tree: &mut Tree<'_>,
     profile: &Profile,
-    plane: &mut Plane,
-    directory: &str,
-    references: &mut References,
+    (plane, directory): (&mut Plane, &str),
+    (references, mut reuse): (&mut References, Option<&mut Reuse<'_>>),
     diagnostics: &mut Diagnostics,
 ) {
     let layers = join(directory, "layers");
@@ -487,9 +493,27 @@ fn read_layers(
                 cy,
                 size: plane.chunk_size,
             };
-            if let Some(chunk) = read_chunk(tree, profile, &address, &path, references, diagnostics)
+            let key = (layer, cx, cy);
+            let unchanged = reuse
+                .as_deref()
+                .and_then(|reuse| reuse.file(&plane.id, key, &path));
+            let source = match tree.document_unless(&path, unchanged) {
+                Read::Parsed(source) => source,
+                Read::Unchanged => {
+                    if let Some(chunk) = reuse
+                        .as_deref_mut()
+                        .and_then(|reuse| reuse.take(&plane.id, key))
+                    {
+                        plane.chunks.insert(key, chunk);
+                    }
+                    continue;
+                }
+                Read::Failed => continue,
+            };
+            if let Some(chunk) =
+                read_chunk(&source, profile, &address, &path, references, diagnostics)
             {
-                plane.chunks.insert((layer, cx, cy), chunk);
+                plane.chunks.insert(key, chunk);
             }
         }
     }

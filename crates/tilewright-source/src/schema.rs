@@ -519,6 +519,11 @@ impl References {
         self.uids.claim(uid, path)
     }
 
+    /// The uids claimed so far.
+    pub fn claimed_uids(&self) -> impl Iterator<Item = &str> {
+        self.uids.claimed()
+    }
+
     /// Records the definitions the `defs/` layout holds, before any is read.
     pub fn definitions_listed(&mut self, keys: impl IntoIterator<Item = (String, String)>) {
         for (kind, id) in keys {

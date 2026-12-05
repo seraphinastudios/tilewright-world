@@ -12,6 +12,7 @@ use std::{
 
 mod create;
 mod index;
+mod next;
 mod revision;
 
 fn fixture() -> PathBuf {

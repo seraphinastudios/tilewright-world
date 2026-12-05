@@ -6,7 +6,7 @@
 use crate::diagnostic::Diagnostics;
 use crate::{
     Chunk, Code, Grid, Object, Portal, Profile,
-    files::Tree,
+    files::Source,
     index::{Holder, Role, Target},
     read::Reader,
     schema::{References, read_fields},
@@ -35,17 +35,17 @@ enum GridKind {
     Zone,
 }
 
+/// Reads the chunk document at `path`, which `source` holds.
 #[allow(clippy::too_many_lines)]
 pub(crate) fn read_chunk(
-    tree: &mut Tree<'_>,
+    source: &Source,
     profile: &Profile,
     address: &ChunkAddress<'_>,
     path: &str,
     references: &mut References,
     diagnostics: &mut Diagnostics,
 ) -> Option<Chunk> {
-    let source = tree.document(path)?;
-    let reader = Reader::new(&source, diagnostics);
+    let reader = Reader::new(source, diagnostics);
     let root = reader.object(
         reader.root(),
         &["format", "plane", "layer", "chunk", "terrain", "objects"],

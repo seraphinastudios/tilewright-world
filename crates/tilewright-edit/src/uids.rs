@@ -12,7 +12,7 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use tilewright_jsonc::Value;
-use tilewright_source::{LoadOptions, Overlay, SourceRoot};
+use tilewright_source::{LoadOptions, Overlay, SourceRoot, World};
 
 /// Where the objects with uids are, by chunk path.
 pub(crate) struct Index {
@@ -27,9 +27,18 @@ pub(crate) struct Index {
 
 impl Index {
     /// Loads the tree at `root`, with the files of `under` laid over it,
-    /// for the chunk of every uid.
-    pub fn load(root: &SourceRoot, options: &LoadOptions, under: &Overlay) -> Self {
-        let loaded = match tilewright_source::load_edited_in(root, options, under) {
+    /// for the chunk of every uid; from `base` when one is given, which
+    /// gives the same world (see [`tilewright_source::load_next`]).
+    pub fn load(
+        (root, base): (&SourceRoot, Option<&World>),
+        options: &LoadOptions,
+        under: &Overlay,
+    ) -> Self {
+        let loaded = match base {
+            Some(base) => tilewright_source::load_next(root, options, base, under),
+            None => tilewright_source::load_edited_in(root, options, under),
+        };
+        let loaded = match loaded {
             Ok(world) => Ok(world
                 .object_uids()
                 .iter()
