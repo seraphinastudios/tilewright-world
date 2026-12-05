@@ -335,14 +335,23 @@ fn large_world_plan_and_publish() {
         publish(&plan).unwrap();
         let published = started.elapsed();
         world = plan.world().clone();
-        for (best, found) in
-            best.iter_mut()
-                .zip([plan_in, plan_from, plan_in_addressed, plan_from_addressed, published])
-        {
+        for (best, found) in best.iter_mut().zip([
+            plan_in,
+            plan_from,
+            plan_in_addressed,
+            plan_from_addressed,
+            published,
+        ]) {
             *best = (*best).min(found);
         }
     }
-    let [plan_in, plan_from, plan_in_addressed, plan_from_addressed, published] = best;
+    let [
+        plan_in,
+        plan_from,
+        plan_in_addressed,
+        plan_from_addressed,
+        published,
+    ] = best;
     println!(
         "large world: {chunks} chunks; one cell: plan_in {plan_in:.1?}, plan_from {plan_from:.1?}; one cell and an addressed object: plan_in {plan_in_addressed:.1?}, plan_from {plan_from_addressed:.1?}; publish {published:.1?}"
     );
