@@ -6,8 +6,10 @@
 //!
 //! [`load_indexed_in`](crate::load_indexed_in) loads a tree as
 //! [`load_edited_in`](crate::load_edited_in) does and also returns a
-//! [`ReferenceIndex`] of every reference the loader checked or followed.
-//! The other loads record nothing.
+//! [`ReferenceIndex`] of every reference the loader checked or followed,
+//! as does [`load_indexed_next`](crate::load_indexed_next), which copies
+//! the references of the chunks it takes from a base index. The other
+//! loads record nothing.
 //!
 //! A reference is a value that names something else of the world by its
 //! identity: an object's prototype or render layer, a portal's plane and
@@ -175,7 +177,10 @@ pub enum Holder<'a> {
 /// target in source order: by file path, then by span. [`ReferenceIndex::from`]
 /// gives a holder's references in source order. Both lookups are binary
 /// searches, so their cost does not grow with the references they skip.
-#[derive(Clone, Default, Eq, PartialEq)]
+///
+/// Two indexes are equal when they hold the same references, whichever
+/// load and tree they came from.
+#[derive(Clone, Default, Eq)]
 pub struct ReferenceIndex {
     /// Every string, sorted and unique, so that comparing two symbols
     /// compares their strings.
@@ -186,6 +191,31 @@ pub struct ReferenceIndex {
     records: Vec<Record>,
     /// `records` positions, sorted by holder.
     by_holder: Vec<u32>,
+    /// The [`World::source_digest`](crate::World::source_digest) of the
+    /// world loaded with it, which
+    /// [`load_indexed_next`](crate::load_indexed_next) must match to take
+    /// anything from it; all zeros for an index no load gave. Not part of
+    /// its value: two indexes of the same references are equal whatever
+    /// trees they were loaded from.
+    source_digest: [u8; 32],
+}
+
+impl PartialEq for ReferenceIndex {
+    fn eq(&self, other: &Self) -> bool {
+        // Every field is named, so a new one must be compared or skipped
+        // here on purpose.
+        let Self {
+            names,
+            holders,
+            records,
+            by_holder,
+            source_digest: _,
+        } = self;
+        *names == other.names
+            && *holders == other.holders
+            && *records == other.records
+            && *by_holder == other.by_holder
+    }
 }
 
 /// One reference of a [`ReferenceIndex`].
@@ -306,6 +336,29 @@ impl ReferenceIndex {
             index: self,
             record: &self.records[widen(*position)],
         })
+    }
+
+    /// The source digest of the world loaded with it.
+    pub(crate) const fn source_digest(&self) -> [u8; 32] {
+        self.source_digest
+    }
+
+    /// Marks it as the index of the world whose digest is `digest`.
+    pub(crate) const fn set_source_digest(&mut self, digest: [u8; 32]) {
+        self.source_digest = digest;
+    }
+
+    /// The positions in `by_holder` of every reference that the chunk at
+    /// `key` of `plane` or one of its objects holds: one holder entry
+    /// serves a chunk and its objects, which their ordinals tell apart.
+    fn chunk_references(&self, plane: &str, key: ChunkKey) -> Option<(u32, Range<usize>)> {
+        let (holder, _) = self.holder_key(Holder::Chunk { plane, chunk: key })?;
+        let at = |position: &u32| self.records[widen(*position)].holder;
+        let start = self
+            .by_holder
+            .partition_point(|position| at(position) < holder);
+        let length = self.by_holder[start..].partition_point(|position| at(position) == holder);
+        Some((holder, start..start + length))
     }
 
     /// The bytes the index holds, for measurement: its tables and its
@@ -663,8 +716,11 @@ const MAXIMUM_COUNT: u32 = u32::MAX - 1;
 #[cfg(test)]
 thread_local! {
     /// References recorded on this thread, so tests can tell when a load
-    /// records and when it stops.
+    /// records and when it stops. References copied from a base index are
+    /// counted in [`COPIED`] instead.
     pub(crate) static RECORDED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// References copied from a base index on this thread.
+    pub(crate) static COPIED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// A lower count limit for the recorders a test makes on its thread.
     pub(crate) static TEST_MAXIMUM_COUNT: std::cell::Cell<Option<u32>> =
         const { std::cell::Cell::new(None) };
@@ -826,14 +882,7 @@ impl Recorder {
             chunk,
         };
         let file = self.intern(site.file)?;
-        let holder = if let Some(holder) = self.holders.get(&key) {
-            *holder
-        } else {
-            let position = self.next(self.holder_entries.len())?;
-            self.holder_entries.push(HolderEntry { key, file });
-            self.holders.insert(key, position);
-            position
-        };
+        let holder = self.holder(key, file)?;
         let ordinal = match ordinal {
             None => NO_ORDINAL,
             // An ordinal is below the marker, which means none.
@@ -856,6 +905,18 @@ impl Recorder {
         #[cfg(test)]
         RECORDED.with(|recorded| recorded.set(recorded.get() + 1));
         Some(())
+    }
+
+    /// The number of the holder `key`, whose references are written in
+    /// `file`, added the first time it is asked for.
+    fn holder(&mut self, key: HolderKey, file: u32) -> Option<u32> {
+        if let Some(holder) = self.holders.get(&key) {
+            return Some(*holder);
+        }
+        let position = self.next(self.holder_entries.len())?;
+        self.holder_entries.push(HolderEntry { key, file });
+        self.holders.insert(key, position);
+        Some(position)
     }
 
     /// The index: strings sorted, every symbol renumbered to match, and
@@ -956,7 +1017,106 @@ impl Recorder {
             holders,
             records,
             by_holder,
+            source_digest: [0; 32],
         }
+    }
+}
+
+/// Copies the references of chunks taken from a base world out of the
+/// base's index into a load's [`Recorder`], for
+/// [`load_indexed_next`](crate::load_indexed_next).
+///
+/// A chunk and its objects are the only holders a chunk file's references
+/// have, and their references are written in that file. A chunk taken has
+/// the bytes its base read, and everything it names reads as it did, so
+/// the references parsing it again would record are the base's: the same
+/// targets, roles, holders, file, spans and ordinals. They are copied with
+/// their strings interned again, and count against the recorder's maximum
+/// as recorded ones do. [`Recorder::finish`] sorts by content alone, so the
+/// index is the one a full indexed load gives.
+pub(crate) struct Copier<'b> {
+    base: &'b ReferenceIndex,
+    /// The recorder's symbol for each of `base`'s, once it is known, or
+    /// `u32::MAX`. A load's recorder only ever adds symbols, so one known
+    /// stays right for the load.
+    symbols: Vec<u32>,
+}
+
+impl<'b> Copier<'b> {
+    pub fn new(base: &'b ReferenceIndex) -> Self {
+        Self {
+            base,
+            symbols: vec![u32::MAX; base.names.len()],
+        }
+    }
+
+    /// The recorder's symbol for `base`'s `symbol`.
+    fn symbol(&mut self, recorder: &mut Recorder, symbol: u32) -> Option<u32> {
+        let slot = self.symbols.get_mut(widen(symbol))?;
+        if *slot == u32::MAX {
+            *slot = recorder.intern_part(self.base.name(symbol))?;
+        }
+        Some(*slot)
+    }
+
+    /// Copies into `recorder` every reference that `base` records for the
+    /// chunk at `key` of `plane` and its objects.
+    pub fn copy_chunk(&mut self, recorder: &mut Recorder, plane: &str, key: ChunkKey) {
+        // A reference not copied refuses the index, never cuts it short:
+        // what does not fit has said so, and a base index whose numbers do
+        // not resolve, which no load makes, refuses it too.
+        if self.try_copy_chunk(recorder, plane, key).is_none() {
+            recorder.overflowed = true;
+        }
+    }
+
+    /// `None` when something did not fit, which refuses the index.
+    fn try_copy_chunk(
+        &mut self,
+        recorder: &mut Recorder,
+        plane: &str,
+        key: ChunkKey,
+    ) -> Option<()> {
+        if recorder.overflowed {
+            return None;
+        }
+        let base = self.base;
+        let Some((holder, positions)) = base.chunk_references(plane, key) else {
+            // A chunk that names nothing has no holder.
+            return Some(());
+        };
+        if positions.is_empty() {
+            return Some(());
+        }
+        let entry = *base.holder_entry(holder)?;
+        let holder_key = HolderKey {
+            a: self.symbol(recorder, entry.key.a)?,
+            b: self.symbol(recorder, entry.key.b)?,
+            ..entry.key
+        };
+        let file = self.symbol(recorder, entry.file)?;
+        let holder = recorder.holder(holder_key, file)?;
+        for position in &base.by_holder[positions] {
+            let record = base.records[widen(*position)];
+            let a = self.symbol(recorder, record.a)?;
+            let b = self.symbol(recorder, record.b)?;
+            let argument = if argument_is_symbol(record.role) {
+                self.symbol(recorder, record.argument)?
+            } else {
+                record.argument
+            };
+            recorder.next(recorder.records.len())?;
+            recorder.records.push(Record {
+                a,
+                b,
+                argument,
+                holder,
+                ..record
+            });
+            #[cfg(test)]
+            COPIED.set(COPIED.get() + 1);
+        }
+        Some(())
     }
 }
 

@@ -504,11 +504,22 @@ A caller that keeps the world it loaded can plan from it with
 `tilewright_edit::plan_from`, and load a later revision from it with
 `tilewright_source::load_next`. Both give exactly what `plan_in` and
 `load_edited_in` give, including every check that spans files, such as
-unique uids and references. Every file is read and hashed again, and only
-the chunk files whose bytes changed are parsed again, unless a file
-outside `planes/*/layers/` changed, was added or was removed, or the base
-was loaded under other JSONC limits: then every file is parsed. Load the
+unique uids and references. Every file is read and hashed again, and
+every file outside `planes/*/layers/` is parsed again; a chunk file whose
+bytes are unchanged is taken from the base instead of being parsed, unless
+a file outside `planes/*/layers/` changed, was added or was removed, or the
+base was loaded under other JSONC limits: then every file is parsed. Load the
 base with the same limits, or nothing is saved.
+
+A caller that also keeps the world's reference index can load the next
+revision with its index with `tilewright_source::load_indexed_next`,
+which gives exactly what `load_indexed_in` gives, the same world and the
+same index, or the same diagnostics. It takes chunks under the same
+conditions as `load_next`, and copies the references of each chunk it
+takes from the base index instead of parsing the chunk again. The index
+must be the one loaded with the base world: one loaded from a tree with
+another source digest saves nothing, and the tree is loaded and indexed
+in full.
 
 Publishing:
 

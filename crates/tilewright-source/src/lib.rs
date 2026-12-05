@@ -19,6 +19,12 @@
 //! with what it names, what holds it and its byte span, for finding what
 //! names something before it is removed or renamed ([`index`]). A
 //! [`World`] lists the files its revision covers ([`World::files`]).
+//! [`load_next`] and [`load_indexed_next`] load a later revision from a
+//! world loaded before: every file is read and hashed again, and when
+//! only chunk files changed and the base was loaded under the same
+//! limits (and, for [`load_indexed_next`], with the index passed), the
+//! unchanged chunks are taken from the base instead of being parsed; see
+//! [`load_next`] for the conditions.
 //!
 //! The root path is resolved as the caller gives it and may be a link;
 //! nothing beneath it is followed. On Unix every path component beneath the
@@ -667,7 +673,7 @@ pub fn load_next(
     base: &World,
     overlay: &Overlay,
 ) -> Result<World, Vec<Diagnostic>> {
-    let base = (base.limits == within_format(options.limits)).then_some(base);
+    let base = (base.limits == within_format(options.limits)).then_some((base, None));
     load_recording(root, options, overlay, (false, base)).map(|(world, _)| world)
 }
 
@@ -708,24 +714,68 @@ pub fn load_indexed_in(
     options: &LoadOptions,
     overlay: &Overlay,
 ) -> Result<(World, ReferenceIndex), Vec<Diagnostic>> {
-    load_recording(root, options, overlay, (true, None)).map(|(world, recorder)| {
-        (
-            world,
-            recorder.map(index::Recorder::finish).unwrap_or_default(),
-        )
-    })
+    load_recording(root, options, overlay, (true, None)).map(indexed)
+}
+
+/// Loads the next revision of a world with its index: the tree of an
+/// opened root, with `overlay` applied, as [`load_indexed_in`] loads it,
+/// given `base`, a world and the index loaded with it before, such as the
+/// revision an edit started from. The result is the one
+/// [`load_indexed_in`] gives with the same arguments, the same world and
+/// index or the same diagnostics, whatever `base` is; `base` only saves
+/// work.
+///
+/// It takes chunks from the base world as [`load_next`] does, under the
+/// same conditions, and copies the references of each chunk it takes from
+/// the base index, instead of parsing the chunk again to record them; the
+/// references of the chunks it parses are recorded as [`load_indexed_in`]
+/// records them, and the index is then sorted as a whole. The index must
+/// be the one loaded with the world, by [`load_indexed_in`] or
+/// [`load_indexed_next`]: one loaded from a tree with another
+/// [`World::source_digest`] saves nothing, and the tree is loaded and
+/// indexed in full.
+///
+/// The cost is then about that of [`load_next`], plus copying the
+/// references of the chunks taken and sorting all of them.
+///
+/// # Errors
+/// Returns every diagnostic found, sorted by path and position, as
+/// [`load_indexed_in`] does, including its `source.budget` diagnostic for
+/// an index too large to number: references copied count as recorded
+/// ones do.
+pub fn load_indexed_next(
+    root: &SourceRoot,
+    options: &LoadOptions,
+    (base, base_index): (&World, &ReferenceIndex),
+    overlay: &Overlay,
+) -> Result<(World, ReferenceIndex), Vec<Diagnostic>> {
+    let base = (base.limits == within_format(options.limits)
+        && base_index.source_digest() == base.source_digest)
+        .then_some((base, Some(base_index)));
+    load_recording(root, options, overlay, (true, base)).map(indexed)
+}
+
+/// The world of an indexed load and its finished index, which names the
+/// world's source digest.
+fn indexed((world, recorder): (World, Option<index::Recorder>)) -> (World, ReferenceIndex) {
+    let mut index = recorder.map(index::Recorder::finish).unwrap_or_default();
+    index.set_source_digest(world.source_digest);
+    (world, index)
 }
 
 /// Loads the tree, recording its references when `record` is set, and
 /// taking unchanged chunks from `base` as [`load_next`] does. A load that
-/// records takes nothing from `base`, whose references were not recorded.
+/// records takes chunks only with the index loaded with the base world,
+/// from which it copies their references; without one it takes nothing.
 fn load_recording(
     root: &SourceRoot,
     options: &LoadOptions,
     overlay: &Overlay,
-    (record, base): (bool, Option<&World>),
+    (record, base): (bool, Option<(&World, Option<&ReferenceIndex>)>),
 ) -> Result<(World, Option<index::Recorder>), Vec<Diagnostic>> {
-    let base = base.filter(|_| !record);
+    let base = base
+        .filter(|(_, index)| !record || index.is_some())
+        .map(|(world, index)| (world, index.filter(|_| record)));
     // At least one diagnostic is kept, so a failed load always says why.
     let options = &LoadOptions {
         limits: within_format(options.limits),
@@ -764,7 +814,7 @@ fn load_recording(
     let mut diagnostics = Diagnostics::new(options.maximum_diagnostics);
     let mut tree = files::Tree::in_root(root.platform(), options, overlay, diagnostics.total());
     let mut references = schema::References::new(record, diagnostics.total());
-    let mut reuse = base.map(next::Reuse::new);
+    let mut reuse = base.map(|(world, index)| next::Reuse::new(world, index));
     let world = load_tree(
         &mut tree,
         (&mut references, reuse.as_mut()),
