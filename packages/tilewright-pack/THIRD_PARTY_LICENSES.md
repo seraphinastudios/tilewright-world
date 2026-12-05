@@ -827,9 +827,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### pin-project-lite 0.2.17
+### pin-project-lite 0.2.19
 
-License: Apache-2.0 OR MIT. Source: https://crates.io/crates/pin-project-lite/0.2.17
+License: Apache-2.0 OR MIT. Source: https://crates.io/crates/pin-project-lite/0.2.19
 
 LICENSE-MIT:
 
