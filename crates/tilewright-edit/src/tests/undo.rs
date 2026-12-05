@@ -1032,7 +1032,7 @@ fn deleting_a_large_file_and_making_it_again_copies_it_no_more() {
     let source = SourceRoot::new(root);
     let on_disk = Overlay::new();
     let workspace = carry_out(
-        (&source, &on_disk),
+        (&source, &on_disk, None),
         Names::OWN,
         &tx,
         &Options::default(),

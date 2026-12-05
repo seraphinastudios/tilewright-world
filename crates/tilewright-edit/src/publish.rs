@@ -1044,9 +1044,11 @@ impl Plan {
 
     /// Validates the tree with the plan's files again, and its terrain
     /// addresses against it, since files the plan did not read may have
-    /// changed since it was made.
+    /// changed since it was made. The world the plan validated is the
+    /// base, so only files changed since then are parsed again; every file
+    /// is read and hashed (see [`tilewright_source::load_next`]).
     fn validate_again(&self, root: &SourceRoot) -> Result<(), Vec<Diagnostic>> {
-        let world = tilewright_source::load_edited_in(root, &self.load, &self.overlay())?;
+        let world = tilewright_source::load_next(root, &self.load, &self.world, &self.overlay())?;
         let limit = crate::limits::DIAGNOSTICS;
         let mut problems: Vec<Diagnostic> = self
             .terrain

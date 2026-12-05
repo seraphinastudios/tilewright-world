@@ -4,7 +4,7 @@
 //! Object uids: the claims a load makes as it reads chunks, so a duplicate
 //! is reported where it is read, and the index of a loaded world.
 
-use crate::{Object, ObjectLocation, Plane};
+use crate::{Chunk, Object, ObjectLocation, Plane};
 use std::{collections::BTreeMap, sync::Arc};
 
 /// The uids claimed so far in one load, each with the path of the chunk
@@ -23,23 +23,38 @@ impl Claims {
         self.0.insert(uid.to_owned(), Arc::clone(path));
         None
     }
+
+    /// The uids claimed so far.
+    pub fn claimed(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
 }
 
 /// Where every object with a uid is. Of objects that share a uid, which a
 /// valid world never has, the first in plane, chunk and object order wins.
 pub(crate) fn index(planes: &BTreeMap<String, Plane>) -> BTreeMap<String, ObjectLocation> {
     let mut index = BTreeMap::new();
-    let mut path = Vec::new();
     for (id, plane) in planes {
         for (key, chunk) in &plane.chunks {
-            for (position, object) in chunk.objects.iter().enumerate() {
-                path.push(position);
-                add(&mut index, id, *key, object, &mut path);
-                path.pop();
-            }
+            add_chunk(&mut index, id, *key, chunk);
         }
     }
     index
+}
+
+/// Adds the objects of `chunk`, at `key` of `plane`, to `index`.
+pub(crate) fn add_chunk(
+    index: &mut BTreeMap<String, ObjectLocation>,
+    plane: &str,
+    key: (i32, i64, i64),
+    chunk: &Chunk,
+) {
+    let mut path = Vec::new();
+    for (position, object) in chunk.objects.iter().enumerate() {
+        path.push(position);
+        add(index, plane, key, object, &mut path);
+        path.pop();
+    }
 }
 
 /// Adds `object`, at `path`, and its inventory to `index`. Inventories

@@ -826,7 +826,7 @@ of the index. `references` lists what the index records for each.
 `inspect` could check its re-read file against the snapshot's per-file
 digest (`World::files`), which is stronger than comparing the item; it
 still compares the item. Inspecting an object without a uid, and
-searching fields an object inherits from its prototype, are open
-(issue #30).
+searching fields an object inherits from its prototype, are not
+supported.
 Resources, prompts, an HTTP transport and pack files are out of scope for
 now.

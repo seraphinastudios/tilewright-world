@@ -636,14 +636,21 @@ pub(crate) fn terrain_problem(world: &World, plane: &str, grid: &str) -> Option<
 /// it. A tree that does not load is reported with the loader's diagnostics;
 /// a terrain operation that wrote cells where the tree has no such grid is
 /// one reason it may not.
+///
+/// With a `base` world it is loaded with [`tilewright_source::load_next`],
+/// which gives what [`tilewright_source::load_edited_in`] gives.
 fn load_result(
-    source: &SourceRoot,
+    (source, base): (&SourceRoot, Option<&World>),
     load: &LoadOptions,
     transaction: &Transaction,
     files: &[FileChange],
 ) -> Result<World, Refusal> {
-    let world =
-        tilewright_source::load_edited_in(source, load, &overlay(files)).map_err(Refusal::plain)?;
+    let overlay = overlay(files);
+    let world = match base {
+        Some(base) => tilewright_source::load_next(source, load, base, &overlay),
+        None => tilewright_source::load_edited_in(source, load, &overlay),
+    }
+    .map_err(Refusal::plain)?;
     match check_terrain_addresses(transaction, |plane, grid| {
         terrain_problem(&world, plane, grid)
     }) {
@@ -715,9 +722,10 @@ fn terrain_addresses(transaction: &Transaction) -> Vec<(String, String, Diagnost
 
 /// Carries out `transaction` in memory on the tree at `source`, with the
 /// files of `under` laid over it, and checks what it recorded, within
-/// `budgets`. Messages use `names`.
+/// `budgets`. Messages use `names`. A `base` world, loaded before, saves
+/// work when the uid index loads the tree.
 fn carry_out<'r>(
-    (source, under): (&'r SourceRoot, &'r Overlay),
+    (source, under, base): (&'r SourceRoot, &'r Overlay, Option<&World>),
     names: Names,
     transaction: &Transaction,
     options: &Options,
@@ -733,7 +741,7 @@ fn carry_out<'r>(
     // Uid addresses resolve through the world as loaded, and as the
     // operations go on to edit it.
     if problems.is_empty() && transaction.addresses_uids() {
-        workspace.uids = Some(uids::Index::load(source, &options.load, under));
+        workspace.uids = Some(uids::Index::load((source, base), &options.load, under));
     }
     let mut chunks = BTreeSet::new();
     if problems.is_empty() {
@@ -896,6 +904,56 @@ pub fn plan_in_within_detailed(
     options: &Options,
     budgets: Budgets,
 ) -> Result<Plan, Refusal> {
+    plan_detailed((root, None), transaction, options, budgets)
+}
+
+/// Plans `transaction` as [`plan_in`] does, given `base`, a world loaded
+/// from `root` before, such as the revision the edit starts from. The
+/// plan, or the refusal, is the one [`plan_in`] gives, whatever `base` is:
+/// `base` only saves work. The edited world, and the world before it when
+/// the transaction addresses objects by uid, are loaded with
+/// [`tilewright_source::load_next`] from `base`, which reads and hashes
+/// every file again but parses only the files that changed since `base`
+/// (or every file, when one that is not a chunk did). A `base` loaded
+/// with other JSONC limits than `options.load` saves nothing, without any
+/// sign, so load it with the same limits. Publishing such a plan
+/// validates the tree again as any plan's publishing does.
+///
+/// # Errors
+/// As [`plan_in`].
+pub fn plan_from(
+    root: &SourceRoot,
+    base: &World,
+    transaction: &Transaction,
+    options: &Options,
+) -> Result<Plan, Vec<Diagnostic>> {
+    plan_from_within_detailed(root, base, transaction, options, Budgets::default())
+        .map_err(Refusal::into_diagnostics)
+}
+
+/// Plans `transaction` as [`plan_from`] does, within `budgets`, and says
+/// which limit each `tx.limit` of a refusal reports, as
+/// [`plan_in_within_detailed`] does.
+///
+/// # Errors
+/// As [`plan_in_within_detailed`].
+pub fn plan_from_within_detailed(
+    root: &SourceRoot,
+    base: &World,
+    transaction: &Transaction,
+    options: &Options,
+    budgets: Budgets,
+) -> Result<Plan, Refusal> {
+    plan_detailed((root, Some(base)), transaction, options, budgets)
+}
+
+/// Plans `transaction` on `root`, given an optional `base` world.
+fn plan_detailed(
+    (root, base): (&SourceRoot, Option<&World>),
+    transaction: &Transaction,
+    options: &Options,
+    budgets: Budgets,
+) -> Result<Plan, Refusal> {
     let source = root.try_clone();
     // The edited world's diagnostics are a transaction's too, and the
     // loader's note of those it dropped takes the last place.
@@ -911,14 +969,14 @@ pub fn plan_in_within_detailed(
     };
     let on_disk = Overlay::new();
     let workspace = carry_out(
-        (&source, &on_disk),
+        (&source, &on_disk, base),
         Names::OWN,
         transaction,
         options,
         budgets,
     )?;
     let files = file_changes(&workspace);
-    let world = load_result(&source, &options.load, transaction, &files)?;
+    let world = load_result((&source, base), &options.load, transaction, &files)?;
     let Records {
         sealed, inverse, ..
     } = records(transaction, &workspace, &files, Names::OWN)?;
@@ -944,13 +1002,13 @@ pub fn plan_in_within_detailed(
 /// a round of the undo check. Returns the files it touched or consulted,
 /// and its inverse.
 fn carry_out_round(
-    (source, under): (&SourceRoot, &Overlay),
+    (source, under, base): (&SourceRoot, &Overlay, &World),
     transaction: &Transaction,
     options: &Options,
     budgets: Budgets,
 ) -> Result<(Vec<FileChange>, Transaction), Refusal> {
     let workspace = carry_out(
-        (source, under),
+        (source, under, Some(base)),
         Names::NESTED,
         transaction,
         options,
@@ -1056,9 +1114,13 @@ impl Plan {
             .map_err(|problems| self.refused("its inverse is not a transaction", problems))?;
         let mut previous: Option<Transaction> = None;
         for what in ROUNDS {
-            let (files, next) =
-                carry_out_round((&self.source, &tree), &current, &options, self.budgets)
-                    .map_err(|problems| self.refused(what, problems))?;
+            let (files, next) = carry_out_round(
+                (&self.source, &tree, &self.world),
+                &current,
+                &options,
+                self.budgets,
+            )
+            .map_err(|problems| self.refused(what, problems))?;
             // Carrying out is deterministic, and every other round meets
             // the same tree, as each round's recorded `result` makes sure:
             // a round whose inverse is the transaction of the round before
