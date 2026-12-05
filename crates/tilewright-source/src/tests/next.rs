@@ -366,8 +366,11 @@ fn edit_once(random: &mut Random, edits: &mut Edits<'_>, base: &World, proto: &s
 /// its world the next base, and one whose tree does not is undone.
 /// Returns the chunks reused in all, and how many trials were refused
 /// although chunks were reused.
-fn trials(root: &Path, seed: u64, trials: usize) -> (usize, usize) {
-    let options = LoadOptions::default();
+fn trials(root: &Path, (seed, cap): (u64, usize), trials: usize) -> (usize, usize) {
+    let options = LoadOptions {
+        maximum_diagnostics: cap,
+        ..LoadOptions::default()
+    };
     let mut base = load(root).expect("the tree loads");
     let proto = if base
         .definitions()
@@ -407,7 +410,16 @@ fn trials(root: &Path, seed: u64, trials: usize) -> (usize, usize) {
 
 #[test]
 fn the_next_revision_is_what_a_full_load_gives_on_the_fixtures() {
-    for (name, seed) in [("basic", 1), ("terrain", 2)] {
+    // Under small diagnostic caps too, where a load stops reading early.
+    let default = LoadOptions::default().maximum_diagnostics;
+    for (name, seed, cap) in [
+        ("basic", 1, default),
+        ("terrain", 2, default),
+        ("basic", 4, 1),
+        ("terrain", 5, 1),
+        ("basic", 6, 3),
+        ("terrain", 7, 3),
+    ] {
         let directory = tempfile::tempdir().unwrap();
         copy_tree(
             &Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -415,7 +427,7 @@ fn the_next_revision_is_what_a_full_load_gives_on_the_fixtures() {
                 .join(name),
             directory.path(),
         );
-        let (reused, refusals) = trials(directory.path(), seed, 150);
+        let (reused, refusals) = trials(directory.path(), (seed, cap), 150);
         assert!(reused > 0, "{name}: no chunk was ever reused");
         assert!(refusals > 0, "{name}: no refusal reused a chunk");
     }
@@ -424,7 +436,11 @@ fn the_next_revision_is_what_a_full_load_gives_on_the_fixtures() {
 #[test]
 fn the_next_revision_is_what_a_full_load_gives_on_a_generated_world() {
     let directory = generated(120, 12);
-    let (reused, refusals) = trials(directory.path(), 3, 120);
+    let (reused, refusals) = trials(
+        directory.path(),
+        (3, LoadOptions::default().maximum_diagnostics),
+        120,
+    );
     assert!(reused > 1_000, "only {reused} chunks were reused");
     assert!(refusals > 5, "only {refusals} refusals reused chunks");
 }
@@ -560,7 +576,11 @@ fn a_changed_profile_definition_or_plane_document_parses_everything() {
         "profile/schema/proto.jsonc",
         "defs/proto/tree.jsonc",
         "planes/overworld/zones.jsonc",
+        "planes/overworld/anchors.jsonc",
+        "planes/overworld/stairwells.jsonc",
         "planes/vault/plane.jsonc",
+        "defs/loot/chest_common.jsonc",
+        "defs/recipe/chest.jsonc",
     ] {
         let text = fs::read_to_string(directory.path().join(path)).unwrap();
         let overlay = Overlay::from([(path.to_owned(), Some(format!("// edited\n{text}")))]);
@@ -576,6 +596,26 @@ fn a_changed_profile_definition_or_plane_document_parses_everything() {
     let (result, reused) = compare(directory.path(), &LoadOptions::default(), &base, &overlay);
     assert!(result.is_ok());
     assert_eq!(reused, 0);
+    // The transitions document, which the terrain fixture's profile names.
+    let terrain = tempfile::tempdir().unwrap();
+    copy_tree(&fixture().join("../terrain"), terrain.path());
+    let base = load(terrain.path()).unwrap();
+    let path = "profile/transitions.jsonc";
+    let text = fs::read_to_string(terrain.path().join(path)).unwrap();
+    let overlay = Overlay::from([(path.to_owned(), Some(format!("// edited\n{text}")))]);
+    let (result, reused) = compare(terrain.path(), &LoadOptions::default(), &base, &overlay);
+    assert!(result.is_ok());
+    assert_eq!(reused, 0);
+    let (_, reused) = compare(
+        terrain.path(),
+        &LoadOptions::default(),
+        &base,
+        &Overlay::new(),
+    );
+    assert!(
+        reused > 0,
+        "the terrain fixture's chunks are taken when nothing changed"
+    );
 }
 
 #[test]

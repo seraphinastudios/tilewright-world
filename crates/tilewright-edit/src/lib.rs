@@ -914,8 +914,10 @@ pub fn plan_in_within_detailed(
 /// the transaction addresses objects by uid, are loaded with
 /// [`tilewright_source::load_next`] from `base`, which reads and hashes
 /// every file again but parses only the files that changed since `base`
-/// (or every file, when one that is not a chunk did). Publishing such a
-/// plan validates the tree again as any plan's publishing does.
+/// (or every file, when one that is not a chunk did). A `base` loaded
+/// with other JSONC limits than `options.load` saves nothing, without any
+/// sign, so load it with the same limits. Publishing such a plan
+/// validates the tree again as any plan's publishing does.
 ///
 /// # Errors
 /// As [`plan_in`].

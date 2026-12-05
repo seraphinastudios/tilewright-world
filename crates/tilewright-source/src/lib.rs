@@ -138,12 +138,23 @@ pub struct World {
 
 impl PartialEq for World {
     fn eq(&self, other: &Self) -> bool {
-        self.profile == other.profile
-            && self.planes == other.planes
-            && self.definitions == other.definitions
-            && self.object_uids == other.object_uids
-            && self.source_digest == other.source_digest
-            && self.files == other.files
+        // Every field is named, so a new one must be compared or skipped
+        // here on purpose.
+        let Self {
+            profile,
+            planes,
+            definitions,
+            object_uids,
+            source_digest,
+            files,
+            limits: _,
+        } = self;
+        *profile == other.profile
+            && *planes == other.planes
+            && *definitions == other.definitions
+            && *object_uids == other.object_uids
+            && *source_digest == other.source_digest
+            && *files == other.files
     }
 }
 
@@ -627,17 +638,21 @@ pub fn load_edited_in(
 ///
 /// Every file is read and hashed again, so a file changed since `base`
 /// was loaded, by anyone, is found exactly as a full load finds it. What
-/// is saved is parsing: when the profile, the definitions, the
-/// transitions and every plane's documents read with the same bytes as
-/// for `base`, and `base` was loaded under the same document limits, a
-/// chunk file whose length and SHA-256 are those `base` read is not
-/// parsed, and `base`'s chunk is taken. Such a chunk checks as it did for
+/// is saved is parsing: when every file read outside `planes/*/layers/`
+/// (`world.jsonc`, the profile, its schemas and transitions, the
+/// definitions and every plane's documents) is one `base` read, with the
+/// same bytes, and they are the same set of files, so that a new or
+/// removed one alone turns reuse off, and `base` was loaded under the same
+/// document limits, a chunk file whose length and SHA-256 are those
+/// `base` read is not parsed, and `base`'s chunk is taken. Such a chunk checks as it did for
 /// `base`, as everything it names reads as it did, except for its uids,
 /// which must be unique in the whole world: when a chunk parsed again
 /// holds a uid that a chunk taken holds, the tree is loaded again without
 /// `base`, so the duplicate is reported where a full load reports it.
 /// When any of those other files differs, or the limits do, every file is
-/// parsed, as in a full load.
+/// parsed, as in a full load. That is still correct but gives no sign: a
+/// `base` loaded with other [`LoadOptions::limits`] than `options` saves
+/// nothing, so load the base with the same limits.
 ///
 /// The cost is then about that of reading and hashing the tree, listing
 /// its directories, parsing the changed chunks and the files that are not
