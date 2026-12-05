@@ -302,11 +302,12 @@ fn a_base_loaded_under_other_limits_takes_nothing() {
     assert!(result.is_ok());
     assert_eq!((counts.taken, counts.copied), (0, 0));
     // A chunk that fits the base's limits but not the next load's is
-    // refused, as a full indexed load refuses it.
+    // refused, as a full indexed load refuses it. Only a chunk holds more
+    // than 500 values, so taking it unparsed would load.
     let (base, index) = indexed(directory.path());
     let small = LoadOptions {
         limits: Limits {
-            max_input_bytes: 1_000,
+            max_values: 500,
             ..Limits::default()
         },
         ..LoadOptions::default()
