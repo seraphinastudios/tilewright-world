@@ -41,8 +41,9 @@ updates:
       semver-major-days: 30
     assignees:
       - zoeyrose
-  # modernc.org/sqlite requires the exact modernc.org/libc it pins, so the modernc
-  # modules must move together; the monthly pull request carries them all.
+  # modernc.org/sqlite requires the exact modernc.org/libc it pins; Dependabot
+  # bumps sqlite and Go's version resolution moves libc with it in the same
+  # pull request.
   - package-ecosystem: gomod
     directory: /go
     patterns: ["*"]
