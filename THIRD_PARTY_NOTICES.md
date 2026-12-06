@@ -39,16 +39,17 @@ system libraries dynamically.
 The npm package `@seraphinastudios/tilewright-pack` ships the Rust pack
 reader compiled to WebAssembly by `crates/tilewright-pack-wasm`. On that
 target `rusqlite` takes SQLite from `sqlite-wasm-rs` instead of
-`libsqlite3-sys`, and these are compiled in besides the crates above:
+`libsqlite3-sys`, and these are compiled in besides the crates above. Their
+versions are those `Cargo.lock` resolves:
 
 | Component | Pulled in by | License |
 | --- | --- | --- |
-| [SQLite](https://sqlite.org/) 3.54.1 | [`sqlite-wasm-rs`](https://github.com/Spxg/sqlite-wasm-rs) 0.6.3 (MIT), through `rusqlite`'s `ffi-sqlite-wasm-rs` feature | Public domain |
+| [SQLite](https://sqlite.org/), the copy `sqlite-wasm-rs` bundles | [`sqlite-wasm-rs`](https://github.com/Spxg/sqlite-wasm-rs) (MIT), through `rusqlite`'s `ffi-sqlite-wasm-rs` feature | Public domain |
 | Parts of [musl](https://musl.libc.org/) libc (string, stdlib, math and stdio functions) | `sqlite-wasm-rs` | MIT |
 | [printf](https://github.com/eyalroz/printf) | `sqlite-wasm-rs` | MIT |
-| `rsqlite-vfs` 0.2.0, SQLite's in-memory file system | `sqlite-wasm-rs` | MIT |
-| `thiserror` 2.0.21 | `rsqlite-vfs` | MIT OR Apache-2.0 |
-| `wasm-bindgen` 0.2.129, `wasm-bindgen-shared` 0.2.129 and `js-sys` 0.3.106; through `wasm-bindgen-shared` `unicode-ident` 1.0.27; and through `js-sys` `futures-core`, `futures-task`, `futures-util`, `pin-project-lite` and `slab` | `tilewright-pack-wasm` and `sqlite-wasm-rs` | MIT OR Apache-2.0 (`slab`: MIT; `unicode-ident`: (MIT OR Apache-2.0) AND Unicode-3.0) |
+| `rsqlite-vfs`, SQLite's in-memory file system | `sqlite-wasm-rs` | MIT |
+| `thiserror` | `rsqlite-vfs` | MIT OR Apache-2.0 |
+| `wasm-bindgen`, `wasm-bindgen-shared` and `js-sys`; through `wasm-bindgen-shared` `unicode-ident`; and through `js-sys` `futures-core`, `futures-task`, `futures-util`, `pin-project-lite` and `slab` | `tilewright-pack-wasm` and `sqlite-wasm-rs` | MIT OR Apache-2.0 (`slab`: MIT; `unicode-ident`: (MIT OR Apache-2.0) AND Unicode-3.0) |
 
 The package carries `THIRD_PARTY_LICENSES.md`, the license text of every
 crate and C library compiled into the module. Its
@@ -57,47 +58,48 @@ the module, and `tools/validate.sh` checks that it is current.
 
 Building the module also uses these tools, whose release archives
 `tools/build-wasm.sh` downloads once and checks by SHA-256 every time it
-unpacks them. Nothing of them is compiled in, except the
-JavaScript glue `wasm-bindgen` generates, which the package ships:
+unpacks them, at the versions it pins. Nothing of them is compiled in,
+except the JavaScript glue `wasm-bindgen` generates, which the package
+ships:
 
-| Tool | Version | License |
-| --- | --- | --- |
-| [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (clang and `llvm-ar`, for SQLite and zstd) | 34.0 | Apache-2.0 WITH LLVM-exception |
-| [wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen) command | 0.2.129 | MIT OR Apache-2.0 |
+| Tool | License |
+| --- | --- |
+| [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (clang and `llvm-ar`, for SQLite and zstd) | Apache-2.0 WITH LLVM-exception |
+| [wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen) command | MIT OR Apache-2.0 |
 
 Node.js runs the package's tests only; the package has no npm
 dependencies.
 
 ## Go module (`go/`)
 
-The Go pack reader depends on these modules, pinned in `go/go.mod` and
-`go/go.sum`. Their licenses apply to the code they contribute to a program
-that imports the reader.
+The Go pack reader depends on these modules, at the versions `go/go.mod`
+and `go/go.sum` pin. Their licenses apply to the code they contribute to a
+program that imports the reader.
 
-| Module | Version | License | Compiled in |
-| --- | --- | --- | --- |
-| [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) | v1.61.0 | BSD-3-Clause; SQLite 3.54.1, transpiled to Go, is public domain | Yes, without its `vec` package (sqlite-vec, MIT), which the reader does not import |
-| [modernc.org/libc](https://gitlab.com/cznic/libc) | v1.79.0 | BSD-3-Clause; carries code from musl libc (MIT), Go (BSD-3-Clause), go-netdb (MIT) and NixOS/nixpkgs (MIT), as its `LICENSE-3RD-PARTY.md` records | Yes |
-| [modernc.org/mathutil](https://gitlab.com/cznic/mathutil) | v1.7.1 | BSD-3-Clause | Yes |
-| [modernc.org/memory](https://gitlab.com/cznic/memory) | v1.12.1 | BSD-3-Clause; carries code from Go and mmap-go (both BSD-3-Clause) | Yes |
-| [github.com/klauspost/compress](https://github.com/klauspost/compress) | v1.20.3 | BSD-3-Clause; `zstd/internal/xxhash` is MIT. Its Apache-2.0 `gzhttp` package is not compiled in | Yes: `zstd` and the packages it uses |
-| [github.com/dustin/go-humanize](https://github.com/dustin/go-humanize) | v1.1.0 | MIT | Yes |
-| [github.com/google/uuid](https://github.com/google/uuid) | v1.6.0 | BSD-3-Clause | Yes, except on Windows |
-| [github.com/remyoudompheng/bigfft](https://github.com/remyoudompheng/bigfft) | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | Yes |
-| [golang.org/x/sys](https://cs.opensource.google/go/x/sys) | v0.49.0 | BSD-3-Clause | Yes |
-| [github.com/mattn/go-isatty](https://github.com/mattn/go-isatty) | v0.0.24 | MIT | On macOS, Windows and the BSDs |
-| [github.com/ncruces/go-strftime](https://github.com/ncruces/go-strftime) | v1.1.0 | MIT | On macOS, Windows and the BSDs |
+| Module | License | Compiled in |
+| --- | --- | --- |
+| [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) | BSD-3-Clause; SQLite, transpiled to Go, is public domain | Yes, without its `vec` package (sqlite-vec, MIT), which the reader does not import |
+| [modernc.org/libc](https://gitlab.com/cznic/libc) | BSD-3-Clause; carries code from musl libc (MIT), Go (BSD-3-Clause), go-netdb (MIT) and NixOS/nixpkgs (MIT), as its `LICENSE-3RD-PARTY.md` records | Yes |
+| [modernc.org/mathutil](https://gitlab.com/cznic/mathutil) | BSD-3-Clause | Yes |
+| [modernc.org/memory](https://gitlab.com/cznic/memory) | BSD-3-Clause; carries code from Go and mmap-go (both BSD-3-Clause) | Yes |
+| [github.com/klauspost/compress](https://github.com/klauspost/compress) | BSD-3-Clause; `zstd/internal/xxhash` is MIT. Its Apache-2.0 `gzhttp` package is not compiled in | Yes: `zstd` and the packages it uses |
+| [github.com/dustin/go-humanize](https://github.com/dustin/go-humanize) | MIT | Yes |
+| [github.com/google/uuid](https://github.com/google/uuid) | BSD-3-Clause | Yes, except on Windows |
+| [github.com/remyoudompheng/bigfft](https://github.com/remyoudompheng/bigfft) | BSD-3-Clause | Yes |
+| [golang.org/x/sys](https://cs.opensource.google/go/x/sys) | BSD-3-Clause | Yes |
+| [github.com/mattn/go-isatty](https://github.com/mattn/go-isatty) | MIT | On macOS, Windows and the BSDs |
+| [github.com/ncruces/go-strftime](https://github.com/ncruces/go-strftime) | MIT | On macOS, Windows and the BSDs |
 
 These modules are in the module graph, and so in `go/go.sum`, only because
 the modules above require them for their own tools and tests. Nothing of
 them is compiled into the reader:
 
-| Module | Version | License |
-| --- | --- | --- |
-| github.com/google/pprof | v0.0.0-20261016150608-1facf8f91b50 | Apache-2.0 and BSD-3-Clause |
-| github.com/hashicorp/golang-lru/v2 | v2.0.7 | MPL-2.0 |
-| golang.org/x/mod, golang.org/x/sync, golang.org/x/tools | v0.42.0, v0.24.0, v0.52.0 | BSD-3-Clause |
-| modernc.org/cc/v4, ccgo/v4, fileutil, gc/v2, gc/v3, goabi0, opt, sortutil, strutil, token | v4.30.3, v4.37.0, v1.4.0, v2.6.5, v3.2.0, v0.2.0, v0.2.0, v1.2.1, v1.2.1, v1.1.0 | BSD-3-Clause |
+| Module | License |
+| --- | --- |
+| github.com/google/pprof | Apache-2.0 and BSD-3-Clause |
+| github.com/hashicorp/golang-lru/v2 | MPL-2.0 |
+| golang.org/x/mod, golang.org/x/sync, golang.org/x/tools | BSD-3-Clause |
+| modernc.org/cc/v4, ccgo/v4, fileutil, gc/v2, gc/v3, goabi0, opt, sortutil, strutil, token | BSD-3-Clause |
 
 No dependency is GPL or AGPL licensed. Zstandard is also offered under
 GPL-2.0 and is used under BSD-3-Clause. To list what a build compiles in, run

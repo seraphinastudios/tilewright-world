@@ -163,8 +163,10 @@ pinned wasi-sdk (clang, for SQLite and zstd) and `wasm-bindgen` once, checks
 their SHA-256 digests on every run before unpacking them, and writes
 `wasm/`. The tests run the shared conformance fixtures,
 `fixtures/packs`, against the module, as the Rust and Go readers run them.
-`scripts/licenses.mjs` regenerates `THIRD_PARTY_LICENSES.md` when the
-crates compiled in change.
+`scripts/licenses.mjs` regenerates `THIRD_PARTY_LICENSES.md`, and
+`tools/validate.sh` fails while it is not current. The file names no
+versions, so a dependency update needs no regeneration unless it changes
+which crates are compiled in or a license text or expression.
 
 ## License
 
