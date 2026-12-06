@@ -191,7 +191,7 @@ DEALINGS IN THE SOFTWARE.`)}`,
 ];
 
 // Each crate's section without its heading, grouped by name in the
-// crates' order (name, then version).
+// crates' order (name, then version, both compared as strings).
 const byName = new Map();
 for (const found of crates) {
   const directory = dirname(found.manifest_path);

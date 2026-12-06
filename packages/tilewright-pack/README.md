@@ -166,7 +166,10 @@ their SHA-256 digests on every run before unpacking them, and writes
 `scripts/licenses.mjs` regenerates `THIRD_PARTY_LICENSES.md`, and
 `tools/validate.sh` fails while it is not current. The file names no
 versions, so a dependency update needs no regeneration unless it changes
-which crates are compiled in or a license text or expression.
+which crates are compiled in or a license text or expression. The one
+exception is a crate compiled in at several versions with different license
+texts: its headings name those versions, so bumping one of them changes the
+file.
 
 ## License
 

@@ -1,5 +1,9 @@
 # Third-party notices
 
+This file names no versions. `Cargo.lock`, `go/go.mod`, `go/go.sum` and
+`tools/build-wasm.sh`, which the sections below point to, record them; each
+release's source archive contains those files.
+
 ## Rust crates
 
 Builds of the toolkit compile in source code from these projects through
