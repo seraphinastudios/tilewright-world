@@ -21,11 +21,14 @@ concurrency:
 # studio's own runners: Orion (ci-build-public) and Vega. Their runner groups
 # admit only this workflow on refs/heads/main, so pull requests and every other
 # ref stay on GitHub-hosted runners. A pull request's ref is
-# refs/pull/N/merge, never refs/heads/main.
+# refs/pull/N/merge, never refs/heads/main. This file must also route itself
+# by event: a pull request run can call it @main (workflow_call), and a called
+# workflow sees its caller's event, so only pushes, schedules and dispatches
+# on main reach the studio's runners.
 jobs:
   validate:
     name: World validation
-    runs-on: ${{ github.ref == 'refs/heads/main' && fromJSON('["Linux","X64","ci-build-public"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) && fromJSON('["Linux","X64","ci-build-public"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       # The whole history, so the crate version check can read the base.
@@ -81,7 +84,7 @@ jobs:
       matrix:
         os: [macos-15, windows-2025]
     # macOS on main runs on Vega; Windows always on GitHub-hosted runners.
-    runs-on: ${{ matrix.os == 'macos-15' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","macOS","ARM64","vega"]') || matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-15' && github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) && fromJSON('["self-hosted","macOS","ARM64","vega"]') || matrix.os }}
     timeout-minutes: 45
     steps:
       # The fixtures' bytes are hashed, so they are checked out as they are.
