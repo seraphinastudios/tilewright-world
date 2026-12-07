@@ -19,8 +19,10 @@ concurrency:
 
 # On main (pushes, and the release's revalidation), Linux and macOS run on the
 # studio's own runners: Orion (ci-build-public) and Vega. Their runner groups
-# admit only this workflow on refs/heads/main, so pull requests and every other
-# ref stay on GitHub-hosted runners. A pull request's ref is
+# admit only selected workflows on refs/heads/main, this one included, so pull
+# requests and every other ref stay on GitHub-hosted runners. Setting the
+# repository or organization variable STUDIO_RUNNERS to `off` sends main back
+# to GitHub-hosted runners too, for example while those runners are down. A pull request's ref is
 # refs/pull/N/merge, never refs/heads/main. This file must also route itself
 # by event: a pull request run can call it @main (workflow_call), and a called
 # workflow sees its caller's event, so only pushes, schedules and dispatches
@@ -28,7 +30,7 @@ concurrency:
 jobs:
   validate:
     name: World validation
-    runs-on: ${{ github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) && fromJSON('["Linux","X64","ci-build-public"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.STUDIO_RUNNERS != 'off' && github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) && fromJSON('["Linux","X64","ci-build-public"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       # The whole history, so the crate version check can read the base.
@@ -37,6 +39,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      # On disk, not in /tmp: the studio's runners mount /tmp as a small
+      # RAM-backed tmpfs, and crate preparation builds in a temporary directory.
+      - name: Keep temporary files on disk
+        run: |
+          mkdir -p "${RUNNER_TEMP}/tmp"
+          echo "TMPDIR=${RUNNER_TEMP}/tmp" >>"${GITHUB_ENV}"
 
       # GitHub-hosted images have rustup; the studio's runners may not. The
       # toolchain, components and targets come from rust-toolchain.toml.
@@ -84,7 +93,7 @@ jobs:
       matrix:
         os: [macos-15, windows-2025]
     # macOS on main runs on Vega; Windows always on GitHub-hosted runners.
-    runs-on: ${{ matrix.os == 'macos-15' && github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) && fromJSON('["self-hosted","macOS","ARM64","vega"]') || matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-15' && vars.STUDIO_RUNNERS != 'off' && github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) && fromJSON('["self-hosted","macOS","ARM64","vega"]') || matrix.os }}
     timeout-minutes: 45
     steps:
       # The fixtures' bytes are hashed, so they are checked out as they are.
@@ -94,8 +103,8 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Vega's runner accounts install rustup themselves; GitHub-hosted macOS
-      # already has it. The toolchain comes from rust-toolchain.toml.
+      # GitHub-hosted macOS has rustup; this installs it on Vega's runner
+      # accounts when missing. The toolchain comes from rust-toolchain.toml.
       - name: Install the pinned Rust toolchain
         if: runner.os == 'macOS'
         run: |
