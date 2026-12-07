@@ -23,10 +23,12 @@ concurrency:
 # requests and every other ref stay on GitHub-hosted runners. Setting the
 # repository or organization variable STUDIO_RUNNERS to `off` sends main back
 # to GitHub-hosted runners too, for example while those runners are down. A pull request's ref is
-# refs/pull/N/merge, never refs/heads/main. This file must also route itself
-# by event: a pull request run can call it @main (workflow_call), and a called
-# workflow sees its caller's event, so only pushes, schedules and dispatches
-# on main reach the studio's runners.
+# refs/pull/N/merge, never refs/heads/main, also when a pull request run calls
+# this file @main. As defence in depth, only pushes, schedules and dispatches
+# on main reach the studio's runners: events such as pull_request_target or
+# workflow_run carry the main ref too (a called workflow sees its caller's).
+# STUDIO_RUNNERS=off applies to new runs: cancel a run that waits for a
+# runner and dispatch the release again on main.
 jobs:
   validate:
     name: World validation
