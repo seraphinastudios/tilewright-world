@@ -20,15 +20,17 @@ concurrency:
 # On main (pushes, and the release's revalidation), Linux and macOS run on the
 # studio's own runners: Orion (ci-build-public) and Vega. Their runner groups
 # admit only selected workflows on refs/heads/main, this one included, so pull
-# requests and every other ref stay on GitHub-hosted runners. Setting the
-# repository or organization variable STUDIO_RUNNERS to `off` sends main back
-# to GitHub-hosted runners too, for example while those runners are down. A pull request's ref is
-# refs/pull/N/merge, never refs/heads/main, also when a pull request run calls
-# this file @main. As defence in depth, only pushes, schedules and dispatches
-# on main reach the studio's runners: events such as pull_request_target or
-# workflow_run carry the main ref too (a called workflow sees its caller's).
-# STUDIO_RUNNERS=off applies to new runs: cancel a run that waits for a
-# runner and dispatch the release again on main.
+# requests and every other ref stay on GitHub-hosted runners. A pull request's
+# ref is refs/pull/N/merge, never refs/heads/main, also when a pull request run
+# calls this file @main. As defence in depth, only pushes, schedules and
+# dispatches on main reach the studio's runners: events such as
+# pull_request_target or workflow_run carry the main ref too (a called workflow
+# sees its caller's).
+#
+# Setting the repository or organization variable STUDIO_RUNNERS to `off` sends
+# new runs back to GitHub-hosted runners, for example while those runners are
+# down. Cancel a run that already waits for a runner; for a release, dispatch
+# the release again on main.
 jobs:
   validate:
     name: World validation
