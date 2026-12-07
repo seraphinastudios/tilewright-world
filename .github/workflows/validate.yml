@@ -1,79 +1,18 @@
 name: World validation
 
+# Probe only, never merged: checks that a pull request cannot use a
+# self-hosted runner group pinned to validate.yml@refs/heads/main.
 on:
   pull_request:
-  push:
-    branches:
-      - main
-  # The release workflow revalidates the revision it releases.
   workflow_call:
 
 permissions:
   contents: read
 
-concurrency:
-  # A called workflow sees its caller's github.workflow, so a release's
-  # validation does not cancel, or get cancelled by, the push's own run.
-  group: world-validation-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  validate:
-    name: World validation
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+  vega-probe:
+    name: Runner gate probe (must stay queued)
+    runs-on: [self-hosted, macOS, ARM64, vega]
+    timeout-minutes: 5
     steps:
-      # The whole history, so the crate version check can read the base.
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      # The toolchain go/go.mod names, for the Go pack reader. No cache, so
-      # nothing a run writes is restored into another.
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go/go.mod
-          cache: false
-
-      # The Node.js packages/tilewright-pack/.node-version names, for the
-      # WebAssembly pack reader's tests. The reader's build tools are pinned
-      # and checksum-verified by tools/build-wasm.sh. No cache.
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: packages/tilewright-pack/.node-version
-          package-manager-cache: false
-
-      - name: Validate
-        env:
-          # The crate version is compared with the pull request's base or,
-          # for a push, the commit before it.
-          CRATE_VERSION_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: tools/validate.sh
-
-  # Applying transactions has its own code on macOS and Windows: build the
-  # workspace and run its tests there too.
-  platforms:
-    name: Platform tests (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    steps:
-      # The fixtures' bytes are hashed, so they are checked out as they are.
-      - name: Keep line endings
-        run: git config --global core.autocrlf false
-
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Lint
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
-
-      - name: Test
-        run: cargo test --locked --workspace --all-targets --no-fail-fast
+      - run: echo "This must never run from a pull request."
