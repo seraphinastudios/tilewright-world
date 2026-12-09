@@ -107,7 +107,7 @@ publication.
 ## Development
 
 Rust 1.97.1, Go 1.27.2 and, for the browser package's tests, Node.js
-26.14.0 are pinned. `tools/validate.sh` also builds the browser package with
+26.15.0 are pinned. `tools/validate.sh` also builds the browser package with
 the wasm tools that `tools/build-wasm.sh` pins and downloads once.
 
 ```sh
