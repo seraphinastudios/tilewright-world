@@ -53,7 +53,8 @@ Tiles are numbered row by row: `y * chunk size + x`.
 **Strings** are UTF-8, each once, in ascending order of their bytes. Other
 parts name them by index.
 
-**Looks.** `tag` and `layer` are string indexes + 1. The tag is a word from the
+**Looks.** `tag` and `layer` are string indexes + 1, of strings that are not
+empty. The tag is a word from the
 rules; the layer is a render layer of the game's profile. `sub-layer` is signed
 and fits 16 bits. The flags:
 
@@ -96,8 +97,8 @@ itself for the first.
 
 A reader refuses data that breaks any rule above, that ends early, or that goes
 on after the last thing. It checks a count against the bytes that are left
-before it takes memory for it. A string that nothing uses is allowed; a writer
-does not write one. A reader refuses every other version.
+before it takes memory for it. A string that nothing uses is allowed, and so are
+equal looks and equal zones; cutting makes none. A reader refuses every other version.
 
 Every reader runs
 [`fixtures/pieces/conformance.json`](../../fixtures/pieces/README.md).
@@ -121,7 +122,7 @@ of object and no numbers of its own. `fixtures/pieces/rules.json` is an example.
 | `ground` | Objects one can stand on. Ground layers always are |
 | `doors` | What can be opened: people pass it, whatever body it has |
 | `passages` | What looks like a wall and lets people pass |
-| `hidden_exits` | Exits nobody sees |
+| `hidden_exits` | Exits nobody sees. An exit or stairwell that is not sent is one in any case |
 | `roofs` | What covers the places below it |
 | `zones` | `fields`: the zone properties sent. `open_sky`: which zones have the sky above them |
 
@@ -131,7 +132,8 @@ one inherits from, else the default. A **condition** maps fields to a value or
 a list of values, and matches when each field has one of them; a field that
 holds a list matches when one of its items does. `null` stands for a field that
 is missing. `opaque` and the lists after it in the table are lists of
-conditions, one of which must match.
+conditions, one of which must match. A condition names at least one field, and at least one
+value for each: an empty one would match everything. No member is given twice.
 
 Rules cover the ground layers too, whose definitions are matched in the same
 way. Water that nobody can wade through needs a body, or it counts as a way.
@@ -142,8 +144,9 @@ Cutting fails, rather than leave a secret half hidden, when
 - a hidden exit would be sent.
 
 A passage is sent as if it filled its tile. Its fields are sent as they are, so
-rules must not send the one that tells it from a wall. Passages with a look
-that nothing else in the pack has are reported.
+rules must not send the one that tells it from a wall. A passage is
+reported when its tile is like none that holds an ordinary wall: the same
+ground, zone and things.
 
 ## 5. Hidden rooms
 
@@ -153,21 +156,22 @@ the starts without a passage or a hidden exit.
 1. **Reached.** From the starts, one walks to neighbouring tiles that have
    ground and no body, through doors, and along visible exits and the ends of
    stairwells in the directions they lead. A diagonal step needs both tiles
-   beside it to be free of bodies that fill them. Passages count as walls.
+   beside it to have ground, and no body that fills them unless it is a door. Passages count as walls.
 2. **Seen.** From there one sees over ground that cannot be walked on, up to
    the first tile that stops sight, the first door, or the end of the ground.
-   Only the wall that closes a corner is seen between two walls that meet
-   there.
+   Between two walls that meet at a corner, only what closes the corner is
+   seen: something opaque that fills its tile.
 3. **Under the open sky.** What has no ground or roof on a higher layer above
    it, in a zone with a sky, can be seen from afar, hidden or not.
 
 Ordinary pieces hold these tiles. Of any other tile they hold only a roof under
-the open sky, without its zone: a hole in it would show that something is
-there. Solid rock that nobody sees is left out for the same reason.
+the open sky, with the tile's height and zone: a hole in it would show that
+something is there. Solid rock that nobody sees is left out for the same reason.
 
 The rest of what people can stand on are the hidden rooms. A room is what
 hangs together by walking, by exits in either direction, or by sight. It has
-pieces of its own, with its tiles and what is seen from them. Where one of
+pieces of its own, with its tiles, what is seen from them, and all of a thick
+passage that leads there. Where one of
 them and an ordinary piece of the same chunk both hold a tile, they hold the
 same things, except that the ordinary one may hold only its roof: **the room's
 tile replaces the ordinary one**.
@@ -181,8 +185,20 @@ any other, so either the content or the rules want a second look.
 
 ## 6. What ordinary pieces do not give away
 
-A world, and the same world with walls in place of its passages and nothing
-behind them, have the same ordinary pieces, byte for byte. The fixtures check
-this. It does not cover what the content itself shows: a passage drawn unlike
-any wall, an island in plain sight, or the empty space between corridors where
-a room would fit.
+Take a world, and the same world with walls in place of its passages and
+without what lies in its hidden rooms, except roofs, heights and zones. Both
+have the same ordinary pieces, byte for byte. The fixtures check this.
+
+The content can still give a room away. Cutting reports what it can:
+
+- A passage on a tile like that of no ordinary wall.
+- A place below the open sky that is left out because a hidden room above
+  covers it. It looks like a hole.
+- A room that can be seen from an ordinary place.
+
+It does not notice these:
+
+- A height or zone of a hidden floor that differs from what is around it, below
+  a roof on the same tiles.
+- A wall inside a hidden room that closes a corner of an ordinary one.
+- Empty space between corridors, where a room would fit.

@@ -27,8 +27,8 @@ func TestRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, line := range []string{
-		"ordinary pieces: 3 places, 3 different",
-		"hidden rooms: 4, with 45 tiles to stand on",
+		"ordinary pieces: 4 places, 4 different",
+		"hidden rooms: 5, with 47 tiles to stand on",
 		"at town,0,10,2: 20 tiles, 1 pieces",
 		"at town,-1,10,7: 1 tiles, 1 pieces, can be seen from outside",
 		"  treasure: 0 of 2",
@@ -37,8 +37,8 @@ func TestRun(t *testing.T) {
 			t.Errorf("no line that ends in %q in\n%s", line, out.String())
 		}
 	}
-	if strings.Contains(out.String(), "warning") {
-		t.Errorf("unexpected warning in\n%s", out.String())
+	if strings.Count(out.String(), "warning") != 2 || strings.Count(out.String(), "or leads to one") != 2 {
+		t.Errorf("other warnings than those of the ledge in\n%s", out.String())
 	}
 	data, err := os.ReadFile(filepath.Join(directory, "index.json"))
 	if err != nil {
@@ -48,7 +48,7 @@ func TestRun(t *testing.T) {
 	if err := json.Unmarshal(data, &contents); err != nil {
 		t.Fatal(err)
 	}
-	if len(contents.Pieces) != 3 || len(contents.Rooms) != 4 {
+	if len(contents.Pieces) != 4 || len(contents.Rooms) != 5 {
 		t.Fatalf("the index has %d pieces and %d rooms", len(contents.Pieces), len(contents.Rooms))
 	}
 	for _, piece := range append(contents.Pieces, contents.Rooms[0].Pieces...) {

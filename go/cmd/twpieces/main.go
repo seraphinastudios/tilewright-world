@@ -170,10 +170,14 @@ func describe(out io.Writer, world *twpiece.World, around *twpiece.Tile) error {
 		fmt.Fprintf(out, "warning: the rules name the field %s, which nothing in the pack has\n", field)
 	}
 	for _, tile := range report.Telltales {
-		fmt.Fprintf(out, "warning: the passage at %s looks like no wall\n", tileText(tile))
+		fmt.Fprintf(out, "warning: the tile of the passage at %s is like that of no wall\n", tileText(tile))
 	}
 	for _, tile := range report.BlockedExits {
-		fmt.Fprintf(out, "warning: the exit at %s is on a tile nobody can stand on\n", tileText(tile))
+		fmt.Fprintf(out, "warning: the exit at %s is on a tile nobody can stand on, or leads to one\n", tileText(tile))
+	}
+	if count := len(report.Holes); count > 0 {
+		fmt.Fprintf(out, "warning: %d tiles below the open sky are left out because of something above them that is hidden, the first at %s\n",
+			count, tileText(report.Holes[0]))
 	}
 	return nil
 }

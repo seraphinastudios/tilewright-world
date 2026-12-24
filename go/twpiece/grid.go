@@ -31,7 +31,9 @@ const (
 	hasRoof
 	// isShown: rules send something of it.
 	isShown
-	// isExposed: nothing covers it from above, and its zone has a sky.
+	// hasSky: its zone has a sky.
+	hasSky
+	// isExposed: that, and nothing covers it from above.
 	isExposed
 )
 
@@ -163,8 +165,11 @@ func (g *grid) cover(sky func(*chunk, int) bool) {
 			covered[column] = above
 		}
 		for tile := range c.flags {
-			if !above[tile] && sky(c, tile) {
-				c.flags[tile] |= isExposed
+			if sky(c, tile) {
+				c.flags[tile] |= hasSky
+				if !above[tile] {
+					c.flags[tile] |= isExposed
+				}
 			}
 			if c.flags[tile]&(hasGround|hasRoof) != 0 {
 				above[tile] = true
@@ -172,6 +177,36 @@ func (g *grid) cover(sky func(*chunk, int) bool) {
 		}
 	}
 }
+
+// holes calls visit for each tile that is left out only because something
+// covers it that is left out too. Nobody sees what covers it, so it looks
+// like a hole.
+func (g *grid) holes(visit func(place)) {
+	order := slices.Clone(g.chunks)
+	slices.SortStableFunc(order, func(a, b *chunk) int { return cmp.Compare(b.key.layer, a.key.layer) })
+	covered := map[chunkKey]*[cells]bool{}
+	for _, c := range order {
+		column := c.key
+		column.layer = 0
+		above := covered[column]
+		if above == nil {
+			above = &[cells]bool{}
+			covered[column] = above
+		}
+		for tile, f := range c.flags {
+			sent := c.sent[tile] || f.roofOnly()
+			if !sent && !above[tile] && f&hasSky != 0 && f&(isShown|hasGround) != 0 {
+				visit(c.key.place(tile))
+			}
+			if sent && f&(hasGround|hasRoof) != 0 {
+				above[tile] = true
+			}
+		}
+	}
+}
+
+// roofOnly: when the tile is left out, its roof is sent all the same.
+func (f flag) roofOnly() bool { return f&(hasRoof|isExposed) == hasRoof|isExposed }
 
 // underSky: the tile and everything on it can be seen from afar. Ground
 // below a roof on the same tile cannot.
@@ -240,7 +275,7 @@ func (g *grid) see(from []place, mark func(*chunk, int) bool, past func(place)) 
 				continue
 			}
 			f := c.flags[tile]
-			wall := f&hasPassage != 0 || f&isOpaque != 0 && f&hasDoor == 0
+			wall := f&hasPassage != 0 || f&(isOpaque|hasSquare) == isOpaque|hasSquare && f&hasDoor == 0
 			if !wall && by[0] != 0 && by[1] != 0 {
 				// Between two walls that meet at a corner nothing is seen
 				// but the wall that closes the corner.
@@ -265,6 +300,9 @@ type room struct {
 	tiles []place
 	// open: one of them can be seen from an ordinary place.
 	open bool
+	// passages are the tiles of passages that border on it, and those
+	// that go on from them.
+	passages []place
 	// chunks are those that hold a tile of the room's pieces.
 	chunks map[*chunk]bool
 }
@@ -302,6 +340,9 @@ func (g *grid) eachRoom(visit func(room) error) error {
 				}
 				c.room[tile] = rooms + 1
 				r.chunks[c] = true
+				if c.flags[tile]&hasPassage != 0 {
+					r.passages = append(r.passages, c.key.place(tile))
+				}
 				return true
 			}
 			var found []place
@@ -345,6 +386,14 @@ func (g *grid) eachRoom(visit func(room) error) error {
 					c.region[tile] = regionOutside
 				}
 				continue
+			}
+			// A passage may be several tiles thick.
+			for next := 0; next < len(r.passages); next++ {
+				for _, by := range around {
+					if c, tile := g.at(r.passages[next].moved(by)); c != nil && c.flags[tile]&hasPassage != 0 {
+						hold(c, tile)
+					}
+				}
 			}
 			rooms++
 			if err := visit(r); err != nil {

@@ -20,7 +20,8 @@ SIZE = 32
 # '#' is a wall, 'r' solid rock, '~' water and 'R' a roof. D and G are doors,
 # T a tree, B a bed, H a lantern, S the foot of a stairwell, and L, U and V are ladders. I is
 # an island. Only the world with secrets has: '%', a wall that lets people
-# pass; e, a trapdoor nobody sees; and a, b, c, * and i, the floor of hidden
+# pass; e, a trapdoor nobody sees; o, hidden floor
+# with its roof on the same tile; and a, b, c, * and i, the floor of hidden
 # rooms, some with a bed, a chest or a lamp, and a hidden island.
 STREET = """
 ................................
@@ -37,9 +38,9 @@ STREET = """
 .....................S..........
 ...e............................
 ................................
-................~~~~~...........
-................~~I~~...........
-................~~~~~...........
+................~~~~~.....####..
+................~~I~~.....%oo#..
+................~~~~~.....####..
 ................................
 """
 UPSTAIRS = """
@@ -122,7 +123,7 @@ def chunk(plane, layer, picture, floor, secrets, zone=None, height=None):
         cells = ""
         for x, sign in enumerate(row):
             if not secrets:
-                sign = {"e": ".", "%": "#", **dict.fromkeys("abc*i", " ")}.get(sign, sign)
+                sign = {"e": ".", "%": "#", "o": "R", **dict.fromkeys("abc*i", " ")}.get(sign, sign)
             cells += {" ": ".", "R": ".", "~": "w", "r": "s", "i": "g"}.get(sign, "g")
             if sign == "#":
                 put(x, y, "wall")
@@ -130,7 +131,7 @@ def chunk(plane, layer, picture, floor, secrets, zone=None, height=None):
                 put(x, y, "false_wall")
             elif sign == "r":
                 put(x, y, "rock")
-            elif sign == "R":
+            elif sign in "Ro":
                 put(x, y, "roof")
             elif sign == "D":
                 put(x, y, "door", fields={"key": "the brass key", "light": {"strength": 1}})
@@ -219,6 +220,10 @@ def main():
     write(root / "planes/town/stairwells.jsonc", {"format": "tilewright.stairwells/1", "stairwells": [
         {"id": "lookout", "steps": [
             {"layer": 0, "at": [21, 11], "proto": "steps"}, {"layer": 1, "at": [22, 11], "proto": "steps"},
+        ]},
+        # Its upper end is in a chunk with nothing else, and nobody can stand there.
+        {"id": "ledge", "steps": [
+            {"layer": 0, "at": [31, 13], "proto": "steps"}, {"layer": 1, "at": [32, 13], "proto": "steps"},
         ]},
     ]})
     layers = root / "planes/town/layers"

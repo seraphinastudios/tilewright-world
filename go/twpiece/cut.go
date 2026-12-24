@@ -6,6 +6,7 @@ package twpiece
 import (
 	"cmp"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"maps"
@@ -55,15 +56,19 @@ type Count struct{ All, Shown int }
 type Report struct {
 	// Kinds counts the objects by the value of the rules' Kind field.
 	Kinds map[string]Count
-	// UnusedFields are fields the rules name but nothing in the pack has.
-	// They are probably misspelled.
+	// UnusedFields are fields the rules name but nothing in the pack has,
+	// those of zones as "zone FIELD". They are probably misspelled.
 	UnusedFields []string
-	// Telltales are passages whose look no ordinary thing has, so that a
-	// player who compares pieces could notice them.
+	// Telltales are passages in ordinary pieces on a tile like no other: the
+	// pieces hold no wall with the same ground, zone and things. A player
+	// who compares pieces could notice them.
 	Telltales []Tile
-	// BlockedExits are visible exits on a tile that nobody can stand on.
-	// Cut does not follow them.
+	// BlockedExits are visible exits on a tile that nobody can stand on, or
+	// that lead to one. Cut does not follow them.
 	BlockedExits []Tile
+	// Holes are tiles in zones with a sky that are left out only because of
+	// something above them that is left out too. A player sees nothing there.
+	Holes []Tile
 	// Walkable counts the tiles one can stand on, Reached those reached
 	// from the starts, and Passages the tiles with a passage.
 	Walkable, Reached, Passages int
@@ -93,7 +98,7 @@ func (w *World) Data(name Name) []byte { return w.data[name] }
 
 // RoomAt returns the index in Rooms of the hidden room a tile belongs to,
 // and false for any other tile. Only tiles one can stand on belong to a
-// room. One under the open sky can, if it leads into the room.
+// room: a passage does not, though the room's pieces hold it. One under the open sky can, if it leads into the room.
 func (w *World) RoomAt(tile Tile) (int, bool) {
 	plane := slices.Index(w.planes, tile.Plane)
 	if plane < 0 {
@@ -165,6 +170,8 @@ type cutter struct {
 	strings     map[uint32]string
 	documents   map[string]map[string]any
 	definitions map[string]values
+	// inherits: a definition has the field that names another.
+	inherits bool
 
 	looks     []Look
 	lookIndex map[string]uint32
@@ -177,10 +184,7 @@ type cutter struct {
 	grid    *grid
 	content map[chunkKey]*content
 	sky     map[chunkKey]*[cells]bool
-	// passageLooks and otherLooks tell telltales.
-	passageLooks map[uint32][]place
-	otherLooks   map[uint32]bool
-	report       Report
+	report  Report
 }
 
 // plainKey is an object without fields of its own, of which there are many
@@ -222,7 +226,6 @@ func newCutter(ctx context.Context, pack *twpack.Pack, rules *Rules) (*cutter, e
 		strings: map[uint32]string{}, documents: map[string]map[string]any{}, definitions: map[string]values{},
 		lookIndex: map[string]uint32{}, plain: map[plainKey]result{}, zoneIndex: map[string]uint32{},
 		grid: newGrid(), content: map[chunkKey]*content{}, sky: map[chunkKey]*[cells]bool{},
-		passageLooks: map[uint32][]place{}, otherLooks: map[uint32]bool{},
 		report: Report{Kinds: map[string]Count{}},
 	}
 	for _, show := range rules.Show {
@@ -283,11 +286,11 @@ func (c *cutter) read() error {
 			return fmt.Errorf("pieces: plane %s: %w", c.planes[index], err)
 		}
 	}
-	for i, found := range c.fields.found {
-		if !found {
-			c.report.UnusedFields = append(c.report.UnusedFields, c.fields.paths[i])
-		}
+	c.report.UnusedFields = c.fields.unused("")
+	if c.rules.Inherits != "" && !c.inherits {
+		c.report.UnusedFields = append(c.report.UnusedFields, c.rules.Inherits)
 	}
+	c.report.UnusedFields = append(c.report.UnusedFields, c.zoneFields.unused("zone ")...)
 	return nil
 }
 
@@ -306,6 +309,7 @@ func (c *cutter) definition(id string, depth int) (values, error) {
 	v := make(values, len(c.fields.paths))
 	if c.rules.Inherits != "" {
 		if base, ok := document[c.rules.Inherits].(string); ok {
+			c.inherits = true
 			inherited, err := c.definition(base, depth+1)
 			if err != nil {
 				return nil, err
@@ -539,14 +543,16 @@ func (c *cutter) readPlane(plane int32) error {
 		if err != nil {
 			return err
 		}
-		if err := c.readStairwell(plane, &stairwell); err != nil {
+		if err := c.readStairwell(plane, &stairwell, zones[defaultZone]); err != nil {
 			return fmt.Errorf("stairwell %s: %w", stairwell.ID, err)
 		}
 	}
 	return nil
 }
 
-func (c *cutter) addChunk(key chunkKey) (*chunk, *content) {
+// addChunk returns the chunk at a place, if need be a new one, all of it in
+// the given zone.
+func (c *cutter) addChunk(key chunkKey, z zone) (*chunk, *content) {
 	if chunk := c.grid.byKey[key]; chunk != nil {
 		return chunk, c.content[key]
 	}
@@ -554,8 +560,11 @@ func (c *cutter) addChunk(key chunkKey) (*chunk, *content) {
 	for range c.profile.GroundLayers {
 		in.ground = append(in.ground, make([]uint32, cells))
 	}
-	c.content[key] = in
-	c.sky[key] = &[cells]bool{}
+	sky := &[cells]bool{}
+	for tile := range cells {
+		in.zones[tile], sky[tile] = z.index, z.sky
+	}
+	c.content[key], c.sky[key] = in, sky
 	return c.grid.add(key), in
 }
 
@@ -567,7 +576,7 @@ func (c *cutter) readChunk(key chunkKey, zones map[string]zone, defaultZone stri
 	if !ok || len(from.Ground) != len(c.profile.GroundLayers) {
 		return errors.New("the chunk is not there, or its ground layers are not the profile's")
 	}
-	to, in := c.addChunk(key)
+	to, in := c.addChunk(key, zones[""])
 	sky := c.sky[key]
 	palette := make([]string, len(from.Palette)+1)
 	for i, id := range from.Palette {
@@ -596,7 +605,6 @@ func (c *cutter) readChunk(key chunkKey, zones map[string]zone, defaultZone stri
 			}
 			to.flags[tile] |= r.flags | hasGround
 			in.ground[layer][tile] = r.look
-			c.note(r, key.place(tile))
 		}
 	}
 	for i := range from.Objects {
@@ -634,16 +642,16 @@ func (c *cutter) readObject(key chunkKey, to *chunk, in *content, object *twpack
 	c.put(to, in, object.Tile, object.Z, r)
 	if r.look != 0 {
 		count.Shown++
-		c.note(r, at)
 	}
 	c.report.Kinds[r.kind] = count
 	if object.Portal == nil {
 		return nil
 	}
-	if r.hiddenExit {
-		if r.look != 0 {
-			return fmt.Errorf("an exit of %s is hidden, but would be sent", proto)
-		}
+	if r.hiddenExit && r.look != 0 {
+		return fmt.Errorf("an exit of %s is hidden, but would be sent", proto)
+	}
+	if r.look == 0 {
+		// Nobody sees it, whatever the rules call it.
 		return nil
 	}
 	target, err := c.target(key.plane, object.Portal)
@@ -658,17 +666,6 @@ func (c *cutter) put(to *chunk, in *content, tile uint16, z int32, r result) {
 	to.flags[tile] |= r.flags
 	if r.look != 0 {
 		in.things = append(in.things, shown{tile, r.look - 1, z})
-	}
-}
-
-// note remembers which looks passages have, and which other things.
-func (c *cutter) note(r result, at place) {
-	switch {
-	case r.look == 0:
-	case r.flags&hasPassage != 0:
-		c.passageLooks[r.look] = append(c.passageLooks[r.look], at)
-	default:
-		c.otherLooks[r.look] = true
 	}
 }
 
@@ -733,8 +730,8 @@ func (c *cutter) target(plane int32, portal *twpack.Portal) (place, error) {
 }
 
 // readStairwell adds a stairwell's steps as things, and the way between its
-// ends.
-func (c *cutter) readStairwell(plane int32, stairwell *twpack.Stairwell) error {
+// ends. empty is the zone of a chunk that the pack does not have.
+func (c *cutter) readStairwell(plane int32, stairwell *twpack.Stairwell, empty zone) error {
 	hidden := false
 	for _, step := range stairwell.Steps {
 		at := place{plane, step.Layer, step.X, step.Y}
@@ -745,10 +742,9 @@ func (c *cutter) readStairwell(plane int32, stairwell *twpack.Stairwell) error {
 		if r.hiddenExit && r.look != 0 {
 			return fmt.Errorf("the step %s is hidden, but would be sent", step.Proto)
 		}
-		hidden = hidden || r.hiddenExit
-		to, in := c.addChunk(at.key())
+		hidden = hidden || r.look == 0
+		to, in := c.addChunk(at.key(), empty)
 		c.put(to, in, uint16(at.tile()), 0, r)
-		c.note(r, at)
 	}
 	first, last := stairwell.Steps[0], stairwell.Steps[len(stairwell.Steps)-1]
 	low, high := place{plane, first.Layer, first.X, first.Y}, place{plane, last.Layer, last.X, last.Y}
@@ -788,7 +784,7 @@ func (c *cutter) cut() (*World, error) {
 			switch {
 			case chunk.sent[tile]:
 				return whole
-			case chunk.flags[tile]&(hasRoof|isExposed) == hasRoof|isExposed:
+			case chunk.flags[tile].roofOnly():
 				return roofOnly
 			}
 			return nothing
@@ -818,8 +814,9 @@ type part int
 
 const (
 	nothing part = iota
-	// roofOnly: the roof of a place that is left out. It is seen from
-	// outside, and a hole in it would show that the place is there.
+	// roofOnly: the roof of a place that is left out, with the tile's height
+	// and zone, as a roof over nothing has them. It is seen from outside,
+	// and a hole in it would show that the place is there.
 	roofOnly
 	whole
 )
@@ -893,7 +890,7 @@ func (c *cutter) piece(w *World, from *chunk, choose func(tile int) part) (Place
 		}
 		empty = false
 		p.Heights[tile] = in.heights[tile]
-		if zone := in.zones[tile]; zone != 0 && parts[tile] == whole {
+		if zone := in.zones[tile]; zone != 0 {
 			if zones[zone] == 0 {
 				p.Zones = append(p.Zones, c.zones[zone-1])
 				zones[zone] = uint32(len(p.Zones))
@@ -932,16 +929,57 @@ func (c *cutter) finish() {
 				r.LeftOut++
 			}
 			p := chunk.key.place(tile)
-			if !f.walkable() && len(c.grid.links[p]) > 0 {
+			links := c.grid.links[p]
+			if len(links) > 0 && (!f.walkable() || slices.ContainsFunc(links, func(to place) bool { return !c.grid.flags(to).walkable() })) {
 				r.BlockedExits = append(r.BlockedExits, c.tile(p))
 			}
 		}
 	}
-	for _, look := range slices.Sorted(maps.Keys(c.passageLooks)) {
-		if !c.otherLooks[look] {
-			for _, p := range c.passageLooks[look] {
-				r.Telltales = append(r.Telltales, c.tile(p))
+	c.grid.holes(func(p place) { r.Holes = append(r.Holes, c.tile(p)) })
+	c.telltales()
+}
+
+// telltales finds the passages in ordinary pieces whose tile is like none
+// that holds an ordinary wall.
+func (c *cutter) telltales() {
+	alike := map[string]bool{}
+	var key []byte
+	tiles := func(want flag, visit func(place)) {
+		for _, chunk := range c.grid.chunks {
+			in, next := c.content[chunk.key], 0
+			for tile, f := range chunk.flags {
+				first := next
+				for next < len(in.things) && int(in.things[next].tile) == tile {
+					next++
+				}
+				if !chunk.sent[tile] || f&(hasPassage|hasSquare) != want {
+					continue
+				}
+				key = binary.AppendUvarint(key[:0], uint64(in.zones[tile]))
+				for _, grid := range in.ground {
+					key = binary.AppendUvarint(key, uint64(grid[tile]))
+				}
+				for _, thing := range in.things[first:next] {
+					key = binary.AppendUvarint(key, uint64(thing.look))
+					key = binary.AppendVarint(key, int64(thing.z))
+				}
+				visit(chunk.key.place(tile))
 			}
 		}
 	}
+	add := func(place) { alike[string(key)] = false }
+	tiles(hasPassage, add)
+	tiles(hasPassage|hasSquare, add)
+	tiles(hasSquare, func(place) {
+		if _, ok := alike[string(key)]; ok {
+			alike[string(key)] = true
+		}
+	})
+	report := func(p place) {
+		if !alike[string(key)] {
+			c.report.Telltales = append(c.report.Telltales, c.tile(p))
+		}
+	}
+	tiles(hasPassage, report)
+	tiles(hasPassage|hasSquare, report)
 }

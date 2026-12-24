@@ -56,7 +56,8 @@ type Rules struct {
 	// Passages look like walls and let people pass. They are sent as if
 	// they filled their tile.
 	Passages []Condition `json:"passages,omitempty"`
-	// HiddenExits lead somewhere, but nobody sees them.
+	// HiddenExits lead somewhere, but nobody sees them. An exit that no
+	// Show rule matches is hidden too.
 	HiddenExits []Condition `json:"hidden_exits,omitempty"`
 	// Roofs cover what is below them.
 	Roofs []Condition `json:"roofs,omitempty"`
@@ -98,7 +99,8 @@ type ZoneRules struct {
 
 // Condition matches what has one of the listed values in every named field.
 // A field that holds a list matches if one of its items is listed. A
-// missing field without a default has the value nil.
+// missing field without a default has the value nil. It names at least one
+// field and one value.
 type Condition map[string]Values
 
 // Values is a value or a list of them.
@@ -168,8 +170,53 @@ func number(value float64) Value {
 	return value
 }
 
+// checkMembers refuses what encoding/json forgives: a member given twice, of
+// which it takes the last, and one of a different case, such as "Show".
+// known is true for an object whose members the format names.
+func checkMembers(decoder *json.Decoder, known bool) error {
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	switch token {
+	case json.Delim('['):
+		for decoder.More() {
+			if err := checkMembers(decoder, known); err != nil {
+				return err
+			}
+		}
+	case json.Delim('{'):
+		seen := map[string]bool{}
+		for decoder.More() {
+			token, err := decoder.Token()
+			if err != nil {
+				return err
+			}
+			name, _ := token.(string)
+			if seen[name] {
+				return fmt.Errorf("%q is given twice", name)
+			}
+			seen[name] = true
+			if known && strings.Trim(name, "abcdefghijklmnopqrstuvwxyz_") != "" {
+				return fmt.Errorf("unknown member %q", name)
+			}
+			// Below these, members are the game's fields.
+			if err := checkMembers(decoder, known && slices.Contains([]string{"starts", "show", "bodies", "zones"}, name)); err != nil {
+				return err
+			}
+		}
+	default:
+		return nil
+	}
+	_, err = decoder.Token()
+	return err
+}
+
 // ParseRules reads a rules document, strict JSON, and checks it.
 func ParseRules(document []byte) (*Rules, error) {
+	if err := checkMembers(json.NewDecoder(bytes.NewReader(document)), true); err != nil {
+		return nil, fmt.Errorf("piece rules: %w", err)
+	}
 	decoder := json.NewDecoder(bytes.NewReader(document))
 	decoder.DisallowUnknownFields()
 	decoder.UseNumber()
@@ -210,12 +257,52 @@ func (r *Rules) check() error {
 			return fmt.Errorf("unknown body %q", body.Is)
 		}
 	}
+	for path, value := range r.Defaults {
+		if !isValue(value) {
+			return fmt.Errorf("the default of %s is not a value", path)
+		}
+	}
+	for _, condition := range r.conditions() {
+		if len(condition) == 0 {
+			return errors.New("a condition names no field, so it would match everything")
+		}
+		for path, values := range condition {
+			if len(values) == 0 || slices.ContainsFunc(values, func(v Value) bool { return !isValue(v) }) {
+				return fmt.Errorf("the condition on %s has no value, or one that is not a Value", path)
+			}
+		}
+	}
 	for _, path := range slices.Concat(r.objectPaths(), r.zonePaths()) {
 		if path == "" || slices.Contains(strings.Split(path, "."), "") {
 			return fmt.Errorf("%q is not the path of a field", path)
 		}
 	}
 	return nil
+}
+
+// isValue: nil, or what the documentation of Value allows.
+func isValue(value Value) bool {
+	switch value := value.(type) {
+	case nil, bool, string:
+		return true
+	case int64:
+		return value <= maxInteger && value >= -maxInteger
+	case float64:
+		return fractional(value)
+	}
+	return false
+}
+
+// conditions are all of the rules' conditions.
+func (r *Rules) conditions() []Condition {
+	all := slices.Concat(r.Opaque, r.Ground, r.Doors, r.Passages, r.HiddenExits, r.Roofs, r.Zones.OpenSky)
+	for _, show := range r.Show {
+		all = append(all, show.When)
+	}
+	for _, body := range r.Bodies {
+		all = append(all, body.When)
+	}
+	return all
 }
 
 var bodies = map[string]Body{"none": BodyNone, "square": BodySquare, "round": BodyRound}

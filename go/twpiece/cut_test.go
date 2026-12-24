@@ -76,8 +76,8 @@ func TestOrdinaryPiecesHideSecrets(t *testing.T) {
 	if !slices.Equal(secrets.Pieces, plain.Pieces) {
 		t.Errorf("ordinary pieces differ:\n%v\n%v", secrets.Pieces, plain.Pieces)
 	}
-	if len(secrets.Pieces) != 3 {
-		t.Errorf("%d ordinary pieces, want one for each chunk of the town", len(secrets.Pieces))
+	if len(secrets.Pieces) != 4 {
+		t.Errorf("%d ordinary pieces, want one for each chunk of the town, and one for the ledge", len(secrets.Pieces))
 	}
 	if len(plain.Rooms) != 0 || plain.Report.Passages != 0 {
 		t.Errorf("the plain world has rooms %v and %d passages", plain.Rooms, plain.Report.Passages)
@@ -108,12 +108,13 @@ func TestRoomsOfFixture(t *testing.T) {
 		{twpiece.Tile{Plane: "town", Layer: -1, X: 16, Y: 3}, 12, false, 1},
 		{twpiece.Tile{Plane: "town", Layer: -1, X: 10, Y: 7}, 1, true, 1},
 		{twpiece.Tile{Plane: "town", Layer: 0, X: 10, Y: 2}, 20, false, 1},
+		{twpiece.Tile{Plane: "town", Layer: 0, X: 27, Y: 15}, 2, false, 1},
 		{twpiece.Tile{Plane: "vault", Layer: 0, X: 0, Y: 0}, 12, false, 1},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("rooms\n%v\nwant\n%v", got, want)
 	}
-	if room, ok := w.RoomAt(twpiece.Tile{Plane: "vault", X: 2, Y: 2}); !ok || room != 3 {
+	if room, ok := w.RoomAt(twpiece.Tile{Plane: "vault", X: 2, Y: 2}); !ok || room != 4 {
 		t.Errorf("RoomAt the vault is %d, %v", room, ok)
 	}
 	for _, tile := range []twpiece.Tile{
@@ -123,7 +124,10 @@ func TestRoomsOfFixture(t *testing.T) {
 			t.Errorf("RoomAt %v is %d", tile, room)
 		}
 	}
-	if len(w.Report.Telltales)+len(w.Report.UnusedFields)+len(w.Report.BlockedExits) != 0 {
+	if got, want := w.Report.BlockedExits, []twpiece.Tile{{Plane: "town", X: 31, Y: 13}, {Plane: "town", Layer: 1, X: 32, Y: 13}}; !slices.Equal(got, want) {
+		t.Errorf("blocked exits %v, want %v", got, want)
+	}
+	if len(w.Report.Telltales)+len(w.Report.UnusedFields)+len(w.Report.Holes) != 0 {
 		t.Errorf("unexpected findings: %+v", w.Report)
 	}
 	if got, want := w.Report.Kinds["treasure"], (twpiece.Count{All: 2}); got != want {
@@ -236,16 +240,41 @@ func changed(t *testing.T, old, new string) string {
 }
 
 func TestReport(t *testing.T) {
+	// Misspelled names are reported.
+	for _, test := range [][3]string{
+		{`"inherits": "base"`, `"inherits": "bse"`, "bse"},
+		{`{"sky": true}`, `{"skyy": true}`, "zone skyy"},
+	} {
+		w, err := cut(t, "secrets", parse(t, changed(t, test[0], test[1])))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := w.Report.UnusedFields; !slices.Equal(got, []string{test[2]}) {
+			t.Errorf("unused fields %q, want %q", got, test[2])
+		}
+	}
 	// Sending the field in which passages differ from walls gives them away.
 	w, err := cut(t, "secrets", parse(t, changed(t, `"seconds",`, `"seconds", "solid", "no_such.field",`)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(w.Report.Telltales); got != w.Report.Passages || got != 3 {
-		t.Errorf("%d telltales of %d passages, want all 3", got, w.Report.Passages)
+	if got := len(w.Report.Telltales); got != w.Report.Passages || got != 4 {
+		t.Errorf("%d telltales of %d passages, want all 4", got, w.Report.Passages)
 	}
 	if got := w.Report.UnusedFields; !slices.Equal(got, []string{"no_such.field"}) {
 		t.Errorf("unused fields %v", got)
+	}
+}
+
+// An exit that is not sent hides what is behind it, whether or not the rules
+// call it hidden.
+func TestUnsentExitIsHidden(t *testing.T) {
+	w, err := cut(t, "secrets", parse(t, changed(t, `"hidden_exits": [{"unseen": true}]`, `"hidden_exits": []`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(w.Rooms); got != 5 {
+		t.Errorf("%d hidden rooms, want 5", got)
 	}
 }
 
@@ -289,6 +318,13 @@ func TestParseRulesRefuses(t *testing.T) {
 		{"an empty part of a path", `"light.color"`, `"light..color"`},
 		{"a list in a list", `["ground", "wall"`, `[["ground"], "wall"`},
 		{"a group as a default", `"covers": false}`, `"covers": {}}`},
+		{"a condition on nothing", `"when": {"solid": true}`, `"when": {}`},
+		{"no condition", `"when": {"solid": true}, `, ``},
+		{"a condition without a value", `"solid": true}, "is"`, `"solid": []}, "is"`},
+		{"a member twice", `"roofs"`, `"hidden_exits": [], "roofs"`},
+		{"a member of another case", `"roofs"`, `"Roofs"`},
+		{"an inner member of another case", `"tag"`, `"Tag"`},
+		{"a field twice", `"solid": false, "opaque": false`, `"solid": false, "solid": false`},
 		{"something after it", "\n}\n", "\n}\n{}"},
 	}
 	for _, test := range tests {
@@ -297,6 +333,22 @@ func TestParseRulesRefuses(t *testing.T) {
 				t.Error("accepted")
 			}
 		})
+	}
+}
+
+// Rules made in Go must hold Values, or conditions would silently not match.
+func TestRulesOfOtherTypes(t *testing.T) {
+	for _, value := range []any{1, int32(1), 2.0, []string{"a"}} {
+		rules := parse(t, document(t))
+		rules.Passages = []twpiece.Condition{{"solid": {value}}}
+		if _, err := cut(t, "secrets", rules); err == nil {
+			t.Errorf("accepted a condition on %T", value)
+		}
+		rules = parse(t, document(t))
+		rules.Defaults["solid"] = value
+		if _, err := cut(t, "secrets", rules); err == nil {
+			t.Errorf("accepted a default of type %T", value)
+		}
 	}
 }
 

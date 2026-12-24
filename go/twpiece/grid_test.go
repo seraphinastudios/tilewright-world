@@ -18,6 +18,7 @@ var signs = map[rune]flag{
 	'D': hasGround | hasDoor | isOpaque | isShown,
 	'~': hasGround | hasSquare | isShown,
 	'o': hasGround | hasRound | isShown,
+	'x': hasGround | hasRound | isOpaque | isShown,
 	'^': hasRoof | isShown,
 	'A': hasGround | hasRoof | isShown,
 	' ': 0,
@@ -153,6 +154,18 @@ S. .
 ++-a
 ++-a
 --aa`},
+		{name: "something opaque in a hidden corner is not a wall", open: []bool{false}, in: []string{`
+S.#..
+..#..
+##x..
+.....`}, want: `
++++aa
++++aa
+++-aa
+aaaaa`},
+		{name: "a thick passage", open: []bool{false}, in: []string{`
+S%%%.`}, want: `
+++--a`},
 		{name: "between two trees", in: []string{`
 S.o..
 ..o..
@@ -268,5 +281,44 @@ func TestSharedWall(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Every tile of a thick passage is in some piece, so that a player sees what
+// they walk through.
+func TestThickPassage(t *testing.T) {
+	g, starts := drawnGrid(t, false, "S%%%.")
+	g.ordinary(starts)
+	if err := g.eachRoom(func(r room) error {
+		c, _ := g.at(place{})
+		if got := c.room[:5]; !slices.Equal(got, []uint32{0, 1, 1, 1, 1}) {
+			t.Errorf("the room holds %v", got)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A hidden loft covers a yard. That leaves a hole, which is reported.
+func TestHoles(t *testing.T) {
+	yard, loft := "S.##.", "    ."
+	for _, test := range []struct {
+		name string
+		loft bool
+		want []place
+	}{{"nothing above", false, nil}, {"a loft without a sky", true, []place{{0, 0, 4, 0}}}} {
+		layers := []string{yard}
+		if test.loft {
+			layers = append(layers, loft)
+		}
+		g, starts := drawnGrid(t, false, layers...)
+		g.cover(func(c *chunk, _ int) bool { return c.key.layer == 0 })
+		g.ordinary(starts)
+		var got []place
+		g.holes(func(p place) { got = append(got, p) })
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%s: holes %v, want %v", test.name, got, test.want)
+		}
 	}
 }

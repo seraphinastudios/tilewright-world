@@ -41,6 +41,17 @@ func newFieldSet(paths []string, defaults map[string]Value) *fieldSet {
 	return f
 }
 
+// unused lists the paths that nothing set, after a prefix.
+func (f *fieldSet) unused(prefix string) []string {
+	var out []string
+	for i, found := range f.found {
+		if !found {
+			out = append(out, prefix+f.paths[i])
+		}
+	}
+	return out
+}
+
 func (f *fieldSet) index(path string) int { return slices.Index(f.paths, path) }
 
 func (f *fieldSet) get(v values, i int) Value {
