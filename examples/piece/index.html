@@ -1,0 +1,191 @@
+<!doctype html>
+<!-- Copyright 2026 Seraphina Studios. SPDX-License-Identifier: MIT -->
+<!-- Serve the repository, for example with `python3 -m http.server`, and open
+     /examples/piece/. Other pieces come from `twpieces -out` (go/README.md). -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piece test page</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 16px; background: #14171c; color: #dfe4ea; font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: #9aa5b1; }
+  form { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 12px; }
+  main { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  canvas { max-width: 100%; border-radius: 6px; background: #0c0e11; }
+  pre { margin: 0; min-width: 260px; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
+</style>
+<h1>Piece test page</h1>
+<p>Draws one piece in plain shapes: what fills a tile as a block, round bodies as posts, anything else as a dot. A color stands for a look. Point at a tile to see what it holds.</p>
+<form>
+  <label>Made-up piece <select id="examples"></select></label>
+  <label>Or a file <input type="file" id="file"></label>
+  <label><input type="checkbox" id="roofs"> Draw roofs</label>
+</form>
+<main>
+  <canvas id="map" width="1056" height="660"></canvas>
+  <pre id="about"></pre>
+</main>
+<script type="module">
+  import { decodePiece, pieceName } from "../../packages/tilewright-pack/piece.js";
+
+  const canvas = document.querySelector("#map");
+  const draw = canvas.getContext("2d");
+  const about = document.querySelector("#about");
+  const examples = document.querySelector("#examples");
+  const roofs = document.querySelector("#roofs");
+  const TOP = 60;
+
+  let piece;
+  let summary = "";
+  let halfWidth;
+
+  // The same look always gets the same color.
+  function color(look, light) {
+    let hash = 7;
+    for (const letter of JSON.stringify([look.tag, look.layer, [...look.fields]])) {
+      hash = (hash * 31 + letter.codePointAt(0)) >>> 0;
+    }
+    return `hsl(${hash % 360} ${25 + (hash >>> 9) % 25}% ${light}%)`;
+  }
+
+  // Where the top corner of a tile is on the canvas.
+  const corner = (x, y) => [canvas.width / 2 + (x - y) * halfWidth, TOP + ((x + y) * halfWidth) / 2];
+
+  function shape(points, fill) {
+    draw.fillStyle = fill;
+    draw.beginPath();
+    for (const [x, y] of points) draw.lineTo(x, y);
+    draw.fill();
+  }
+
+  function diamond(x, y, up, fill) {
+    const [left, top] = corner(x, y);
+    const half = halfWidth / 2;
+    shape([[left, top - up], [left + halfWidth, top + half - up], [left, top + halfWidth - up], [left - halfWidth, top + half - up]], fill);
+  }
+
+  function block(x, y, height, look) {
+    const [left, top] = corner(x, y);
+    const half = halfWidth / 2;
+    const [middle, side] = [top + halfWidth, top + half];
+    shape([[left - halfWidth, side], [left, middle], [left, middle - height], [left - halfWidth, side - height]], color(look, 26));
+    shape([[left + halfWidth, side], [left, middle], [left, middle - height], [left + halfWidth, side - height]], color(look, 34));
+    diamond(x, y, height, color(look, 46));
+  }
+
+  function thing(x, y, look) {
+    const [left, top] = corner(x, y);
+    if (look.body === "square") {
+      block(x, y, halfWidth * (look.opaque ? 1.3 : 0.6), look);
+      return;
+    }
+    const size = halfWidth * (look.body === "round" ? 0.45 : 0.25);
+    const lift = look.body === "round" ? halfWidth : 0;
+    draw.fillStyle = color(look, 30);
+    draw.fillRect(left - size / 3, top + halfWidth / 2 - lift, (size * 2) / 3, lift);
+    draw.fillStyle = color(look, 62);
+    draw.beginPath();
+    draw.arc(left, top + halfWidth / 2 - lift, size, 0, 2 * Math.PI);
+    draw.fill();
+  }
+
+  function render() {
+    draw.clearRect(0, 0, canvas.width, canvas.height);
+    if (!piece) return;
+    const size = piece.chunkSize;
+    halfWidth = Math.min(canvas.width / (2 * size), (canvas.height - TOP) / size);
+    const things = new Map();
+    for (const { tile, look } of piece.things) {
+      if (!things.has(tile)) things.set(tile, []);
+      things.get(tile).push(piece.looks[look]);
+    }
+    for (let tile = 0; tile < size * size; tile++) {
+      for (const grid of piece.ground) {
+        if (grid[tile]) diamond(tile % size, Math.floor(tile / size), 0, color(piece.looks[grid[tile] - 1], 24));
+      }
+    }
+    // Row by row, what is farther away comes first.
+    for (let tile = 0; tile < size * size; tile++) {
+      const [x, y] = [tile % size, Math.floor(tile / size)];
+      for (const look of things.get(tile) ?? []) {
+        if (!look.roof) thing(x, y, look);
+        else if (roofs.checked) diamond(x, y, halfWidth * 1.5, color(look, 50));
+      }
+    }
+  }
+
+  function describe(look) {
+    const words = [look.tag, look.layer, look.body !== "none" && look.body, look.opaque && "opaque", look.roof && "roof"];
+    const fields = [...look.fields].map(([name, value]) => `    ${name}: ${value}`);
+    return [`  ${words.filter(Boolean).join(", ")}`, ...fields].join("\n");
+  }
+
+  function show(data) {
+    piece = undefined;
+    const start = performance.now();
+    try {
+      piece = decodePiece(data);
+    } catch (error) {
+      summary = String(error);
+      about.textContent = summary;
+      render();
+      return;
+    }
+    const time = performance.now() - start;
+    summary = `${data.length} bytes, read in ${time.toFixed(1)} ms\n${piece.looks.length} looks, ${piece.things.length} things, ${piece.zones.length} zones`;
+    about.textContent = summary;
+    render();
+    const shown = piece;
+    pieceName(data).catch(() => "The name needs https or localhost.").then((name) => {
+      if (piece !== shown) return;
+      summary = `${name}\n${summary}`;
+      about.textContent = summary;
+    });
+  }
+
+  canvas.addEventListener("pointermove", (event) => {
+    if (!piece) return;
+    const box = canvas.getBoundingClientRect();
+    const across = (((event.clientX - box.left) * canvas.width) / box.width - canvas.width / 2) / halfWidth;
+    const down = (((event.clientY - box.top) * canvas.height) / box.height - TOP) / (halfWidth / 2);
+    const [x, y] = [Math.floor((down + across) / 2), Math.floor((down - across) / 2)];
+    const size = piece.chunkSize;
+    about.textContent = summary;
+    if (x < 0 || y < 0 || x >= size || y >= size) return;
+    const tile = y * size + x;
+    const looks = piece.ground.filter((grid) => grid[tile]).map((grid) => piece.looks[grid[tile] - 1]);
+    looks.push(...piece.things.filter((thing) => thing.tile === tile).map((thing) => piece.looks[thing.look]));
+    about.textContent = `${summary}\n\ntile ${x}, ${y}, height ${piece.heights[tile]}\n${looks.map(describe).join("\n")}`;
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    about.textContent = summary;
+  });
+  roofs.addEventListener("change", render);
+  // ?piece=PATH draws a piece that the same server has.
+  const path = new URLSearchParams(location.search).get("piece");
+  let own = path !== null;
+  document.querySelector("#file").addEventListener("change", async (event) => {
+    const [file] = event.target.files;
+    if (!file) return;
+    own = true;
+    examples.selectedIndex = -1;
+    show(new Uint8Array(await file.arrayBuffer()));
+  });
+  if (path !== null) {
+    const response = await fetch(path);
+    if (response.ok) show(new Uint8Array(await response.arrayBuffer()));
+    else about.textContent = `${path}: ${response.status} ${response.statusText}`;
+  }
+
+  const { valid } = await (await fetch("../../fixtures/pieces/conformance.json")).json();
+  const made = valid.filter(({ piece: { chunkSize } }) => chunkSize > 1);
+  examples.append(...made.map(({ what }) => new Option(what)));
+  const showExample = () => show(Uint8Array.from(atob(made[examples.selectedIndex].data), (letter) => letter.charCodeAt(0)));
+  examples.addEventListener("change", showExample);
+  if (own) examples.selectedIndex = -1;
+  else showExample();
+</script>
+</html>

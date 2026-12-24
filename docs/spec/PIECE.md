@@ -9,7 +9,8 @@ there, cut from a pack by rules that the game supplies. A server cuts its pack
 when it starts and hands pieces out as players come near; a browser draws them.
 
 This document defines the format of a piece, the rules, and how hidden rooms
-are found. The Go package `twpiece` cuts, writes and reads pieces.
+are found. The Go package `twpiece` cuts, writes and reads pieces, and the
+browser module `@seraphinastudios/tilewright-pack/piece` reads them.
 
 ## 1. What a piece says
 

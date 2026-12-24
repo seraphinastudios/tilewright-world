@@ -60,7 +60,9 @@ Its package `twpiece`, and the command `twpieces`, cut a pack into
 package `@seraphinastudios/tilewright-pack`: the Rust reader compiled to
 WebAssembly (`crates/tilewright-pack-wasm`) with a TypeScript-typed ESM API,
 for games that read packs in the browser. It runs the same conformance
-fixtures. `tools/build-wasm.sh` builds it.
+fixtures. `tools/build-wasm.sh` builds it. Its module
+`@seraphinastudios/tilewright-pack/piece`, plain JavaScript, reads
+[pieces](docs/spec/PIECE.md).
 
 ## Walking
 
