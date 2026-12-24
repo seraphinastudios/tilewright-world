@@ -5,8 +5,10 @@ package walk
 
 import (
 	"go/ast"
+	"go/importer"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"math"
 	"slices"
 	"testing"
@@ -164,37 +166,42 @@ func TestStaysInAClosedRoom(t *testing.T) {
 	}
 }
 
+// A body held against things either gets on or rests. It never comes back to
+// where it was, which would look like trembling.
 func TestHoldingADirectionComesToRest(t *testing.T) {
 	file := readCases(t)
-	for _, r := range file.Random[:3] {
+	walks := append(slices.Clone(file.Random[:3]),
+		randomWalk{Name: "things of every size", Body: "person", Seed: 9, Solid: 15, Things: 25, Levels: 1},
+		randomWalk{Name: "things of every size on uneven ground", Body: "person", Seed: 10, Solid: 10, Things: 25, Levels: 2, LevelHeight: 10})
+	for _, r := range walks {
 		walker := file.walker(t, r.Body)
 		random := xorshift(r.Seed)
 		rests := 0
-		for range 300 {
-			at := Position{X: int64(random.next() % 65536), Y: int64(random.next() % 65536)}
-			dx, dy := int32(random.next()%255)-127, int32(random.next()%255)-127
-			var last []Position
-			for range 400 {
+		for i := range 6000 {
+			at := Position{X: int64(random.next() % 262144), Y: int64(random.next() % 262144)}
+			// The eight directions of a keyboard, and any others.
+			dx, dy := int32(random.next()%3)-1, int32(random.next()%3)-1
+			if i%4 == 0 {
+				dx, dy = int32(random.next()%255)-127, int32(random.next()%255)-127
+			}
+			for range 150 {
 				at, _ = walker.Step(r, at, dx, dy)
-				last = append(last, at)
 			}
-			// Either it still gets on, or it does not tremble.
-			tail := last[len(last)-20:]
-			moved := math.Hypot(float64(tail[19].X-tail[0].X), float64(tail[19].Y-tail[0].Y))
-			if moved > 8 {
-				continue
-			}
-			rests++
-			for i := 1; i < len(tail); i++ {
-				if tail[i] == tail[i-1] {
-					continue
+			seen := []Position{at}
+			for range 20 {
+				next, _ := walker.Step(r, at, dx, dy)
+				if next == at {
+					rests++
+					break
 				}
-				if (tail[i].X-tail[i-1].X)*int64(dx)+(tail[i].Y-tail[i-1].Y)*int64(dy) < 0 {
-					t.Fatalf("%s: trembles at %v in direction %d,%d", r.Name, at, dx, dy)
+				if slices.Contains(seen, next) {
+					t.Fatalf("%s: comes back to %v in direction %d,%d", r.Name, next, dx, dy)
 				}
+				seen = append(seen, next)
+				at = next
 			}
 		}
-		if rests < 50 {
+		if rests < 1000 {
 			t.Errorf("%s: only %d walks came to rest", r.Name, rests)
 		}
 	}
@@ -283,61 +290,54 @@ func TestNewChecksBodies(t *testing.T) {
 
 // Go may join a product and a sum into one operation that rounds once, and
 // does so on ARM. JavaScript never does. Converting the product prevents it,
-// so every product of floats in the rule has to be converted by itself.
+// so every product of floats in the package has to be converted by itself.
 func TestProductsAreRoundedByThemselves(t *testing.T) {
 	files := token.NewFileSet()
-	parsed, err := parser.ParseFile(files, "walk.go", nil, 0)
-	if err != nil {
+	var parsed []*ast.File
+	for _, name := range []string{"doc.go", "walk.go"} {
+		file, err := parser.ParseFile(files, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed = append(parsed, file)
+	}
+	info := types.Info{Types: map[ast.Expr]types.TypeAndValue{}}
+	config := types.Config{Importer: importer.ForCompiler(files, "source", nil)}
+	if _, err := config.Check("walk", files, parsed, &info); err != nil {
 		t.Fatal(err)
 	}
-	// Products of whole numbers in these functions, which are exact.
-	whole := map[string]bool{"rank": true, "Step": true, "look": true}
+	isFloat := func(expression ast.Expr) bool {
+		of := info.Types[expression]
+		basic, ok := of.Type.Underlying().(*types.Basic)
+		return ok && of.Value == nil && basic.Info()&types.IsFloat != 0
+	}
+	converted := map[ast.Expr]bool{}
 	products := 0
-	for _, declaration := range parsed.Decls {
-		function, ok := declaration.(*ast.FuncDecl)
-		if !ok {
-			continue
-		}
-		converted := map[ast.Expr]bool{}
-		ast.Inspect(function, func(node ast.Node) bool {
+	for _, file := range parsed {
+		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.CallExpr:
 				if name, ok := node.Fun.(*ast.Ident); ok && name.Name == "float64" {
 					converted[node.Args[0]] = true
 				}
 			case *ast.BinaryExpr:
-				if node.Op != token.MUL {
-					break
-				}
-				products++
-				if converted[node] {
-					break
-				}
-				if left, ok := node.X.(*ast.SelectorExpr); whole[function.Name.Name] && (!ok || left.Sel.Name != "speed") {
-					if !mentionsFloat(node) {
-						break
+				if node.Op == token.MUL && isFloat(node) {
+					products++
+					if !converted[node] {
+						t.Errorf("%s: write float64(a * b)", files.Position(node.Pos()))
 					}
 				}
-				t.Errorf("%s: write float64(a * b)", files.Position(node.Pos()))
+			case *ast.AssignStmt:
+				if node.Tok == token.MUL_ASSIGN && isFloat(node.Lhs[0]) {
+					t.Errorf("%s: write a = float64(a * b)", files.Position(node.Pos()))
+				}
 			}
 			return true
 		})
 	}
-	if products < 10 {
+	if products < 8 {
 		t.Errorf("found only %d products", products)
 	}
-}
-
-func mentionsFloat(node ast.Node) bool {
-	floats := []string{"directionX", "directionY", "length", "speed", "moveX", "moveY", "wantX", "wantY"}
-	found := false
-	ast.Inspect(node, func(node ast.Node) bool {
-		if name, ok := node.(*ast.Ident); ok && slices.Contains(floats, name.Name) {
-			found = true
-		}
-		return !found
-	})
-	return found
 }
 
 func BenchmarkStep(b *testing.B) {

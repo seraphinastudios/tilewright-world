@@ -81,7 +81,9 @@ numbers and so is exact.
 
 **Too near already.** A body can be nearer than that, because a door closed on it
 or the game put it there. Then it may not get any nearer to that thing, but may
-move away and along it, so it gets out and never through. A body that stepped
+move away and along it, so it gets out and does not walk through. Only a body
+whose centre is within 1/64 of a tile of the thing's middle may come out on either
+side. A body that stepped
 down from high ground is still partly on it: that ground does not block until
 the body has left it completely. So nobody is caught between a ledge and
 a tree at its foot.
@@ -102,7 +104,8 @@ drawing. A drop may be of any size.
 4. It takes the nearest of the four whole positions around that point at which it
    keeps every distance. If there is none, it stays where it was.
 5. A step that would end behind where it began, against its direction, does not
-   move the body. So one that is wedged between two things rests.
+   move the body. Neither does one that would end exactly beside it after touching
+   two tiles or more. So a body that is wedged between two things rests.
 
 The fraction that rounding took off is kept from stretch to stretch and dropped
 at the end of the step. A free step is therefore within one unit of its exact
@@ -117,8 +120,8 @@ middle it slides round, slowly at first.
   languages define to the last bit.
 - Go may join a product and a sum into one operation that rounds only once,
   and does so on ARM. JavaScript never does. So the Go code rounds every
-  product by itself, `float64(a * b)`. A test reads the source and fails where
-  one is not. The shared cases alone would not notice: positions are whole
+  product by itself, `float64(a * b)`. A test reads the source with its types and
+  fails where one is not. The shared cases alone would not notice: positions are whole
   units, which hides nearly all differences this small.
 - Coordinates are computed from the tile in which the step begins, so the
   result does not depend on where on the plane that is.

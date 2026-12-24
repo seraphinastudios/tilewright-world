@@ -124,6 +124,16 @@ function checkWhole(value, name, minimum, maximum) {
   if (!Number.isInteger(value)) throw new RangeError(`walk: ${name} is not a whole number`);
 }
 
+// What the game says about a tile. Go's types hold whole 32-bit numbers only;
+// anything else here would silently move the body differently.
+function tileAt(ground, x, y) {
+  const tile = ground(x, y);
+  if ((tile.height | 0) !== tile.height || (tile.radius | 0) !== tile.radius) {
+    throw new RangeError(`walk: height or radius of tile ${x}, ${y} is not a whole 32-bit number`);
+  }
+  return tile;
+}
+
 export class Walker {
   #radius;
   #speed;
@@ -237,9 +247,11 @@ export class Walker {
       }
     }
     const to = { x: baseX + px + 0, y: baseY + py + 0, z, touched };
-    // Pushed about between two things, a body could end up behind where it
-    // was, and then again and again. It rests instead of trembling.
-    if ((to.x - from.x) * directionX + (to.y - from.y) * directionY < 0) {
+    // Pushed about between two things, a body could end up behind or beside
+    // where it was, and then again and again. It rests instead of trembling.
+    // Sliding round one thing may lead exactly sideways for a while.
+    const gained = (to.x - from.x) * directionX + (to.y - from.y) * directionY;
+    if (gained < 0 || (gained === 0 && touched.length > 1)) {
       return { x: from.x + 0, y: from.y + 0, z: zBefore, touched };
     }
     return to;
@@ -251,12 +263,12 @@ export class Walker {
     blockers.length = 0;
     // Need starts as a number outside the engine's small integers, because it
     // becomes a double later. Starting it at 0 makes a step ten times slower.
-    const height = ground(originX + atX, originY + atY).height;
+    const height = tileAt(ground, originX + atX, originY + atY).height + 0;
     for (let ty = atY - 1; ty <= atY + 1; ty++) {
       for (let tx = atX - 1; tx <= atX + 1; tx++) {
         const tileX = originX + tx;
         const tileY = originY + ty;
-        const tile = ground(tileX, tileY);
+        const tile = tileAt(ground, tileX, tileY);
         const x = tx * UNITS_PER_TILE;
         const y = ty * UNITS_PER_TILE;
         if (tile.solid || tile.height - height > this.#climb) {

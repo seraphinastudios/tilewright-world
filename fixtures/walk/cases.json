@@ -8,6 +8,7 @@
     "1": { "height": 10 },
     "2": { "height": 20 },
     "3": { "height": 30 },
+    "o": { "radius": 481 },
     "D": { "height": -40 }
   },
   "bodies": {
@@ -88,6 +89,12 @@
       "body": "person", "start": [2560, 2700],
       "rows": ["#####", "..T#.", ".....", "....."],
       "moves": [[1, -3, 10], [-1, 1, 3]]
+    },
+    {
+      "name": "wedged between two things of different size",
+      "body": "person", "start": [1046, 1939],
+      "rows": ["...", "...", "Oo."],
+      "moves": [[0, 1, 6]]
     },
     {
       "name": "up steps that are low enough, and down again",

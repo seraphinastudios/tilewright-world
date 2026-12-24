@@ -154,5 +154,9 @@ test("bodies, positions and directions outside the bounds are refused", () => {
   ]) {
     assert.throws(() => mover.step(open, { x, y }, dx, dy), RangeError);
   }
+  for (const wrong of [{ radius: 358.4 }, { radius: undefined }, { height: undefined }, { height: 2 ** 31 }]) {
+    const ground = () => ({ ...NOTHING, ...wrong });
+    assert.throws(() => mover.step(ground, { x: 0, y: 0 }, 1, 0), RangeError, JSON.stringify(wrong));
+  }
   assert.deepEqual(mover.step(open, { x: -0, y: -0 }, 0, 0), { x: 0, y: 0, z: 0, touched: [] });
 });

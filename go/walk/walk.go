@@ -35,13 +35,15 @@ const (
 	noNeed = -(1 << 40)
 )
 
-// Units converts a length in tiles to the nearest whole number of units.
+// Units converts a length in tiles, such as the radius of a thing, to the
+// nearest whole number of units. The length must be less than 2^20 tiles.
 func Units(tiles float64) int32 {
 	return int32(round(float64(tiles * UnitsPerTile)))
 }
 
 // Position is where the centre of a body is: X and Y in units on the plane,
-// and Z, the height of the ground there, in the world's height units.
+// and Z, the height of the ground there, in the world's height units. X and Y
+// are from -2^52 to 2^52, which JavaScript holds exactly too.
 type Position struct {
 	X, Y int64
 	Z    int32
@@ -297,9 +299,11 @@ func (w Walker) Step(ground Ground, from Position, dx, dy int32) (Position, []Ti
 		}
 	}
 	to := Position{X: baseX + px, Y: baseY + py, Z: height}
-	// Pushed about between two things, a body could end up behind where it
-	// was, and then again and again. It rests instead of trembling.
-	if (to.X-from.X)*int64(dx)+(to.Y-from.Y)*int64(dy) < 0 {
+	// Pushed about between two things, a body could end up behind or beside
+	// where it was, and then again and again. It rests instead of trembling.
+	// Sliding round one thing may lead exactly sideways for a while.
+	gained := (to.X-from.X)*int64(dx) + (to.Y-from.Y)*int64(dy)
+	if gained < 0 || gained == 0 && len(touched) > 1 {
 		to = Position{X: from.X, Y: from.Y, Z: heightBefore}
 	}
 	return to, touched

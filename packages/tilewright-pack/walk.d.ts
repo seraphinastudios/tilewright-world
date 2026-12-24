@@ -98,8 +98,8 @@ export class Walker {
    * along, but not nearer. One that stepped down from ground that is too high
    * to step on can step back until it has left that ground completely.
    *
-   * Throws a `RangeError` for a position or direction that is not a whole
-   * number in range.
+   * Throws a `RangeError` for a position, direction, height or radius that is
+   * not a whole number in range.
    */
   step(
     ground: Ground,
