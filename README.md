@@ -72,6 +72,14 @@ the browser module `@seraphinastudios/tilewright-pack/walk` give the same
 results to the last bit, so a browser can move a player at once while the
 server decides. They run the same cases, [`fixtures/walk`](fixtures/walk/README.md).
 
+## Paths
+
+[docs/PATHS.md](docs/PATHS.md) describes a search for paths that such a body can
+walk: around corners, through narrow gaps and down ledges, or to the nearest
+place when there is no way. The Go package `nav` and the browser module
+`@seraphinastudios/tilewright-pack/nav` give the same paths. They run the same
+cases, [`fixtures/nav`](fixtures/nav/README.md).
+
 ## Command line
 
 ```sh

@@ -138,7 +138,8 @@ jobs:
 
       # The macOS runners are ARM, where Go may join a product and a sum into
       # one operation that rounds differently from JavaScript. So the movement
-      # rule's shared cases run here too (docs/WALKING.md).
+      # rule's and the path search's shared cases run here too
+      # (docs/WALKING.md, docs/PATHS.md).
       - name: Set up Go
         if: runner.os == 'macOS'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -153,9 +154,9 @@ jobs:
           node-version-file: packages/tilewright-pack/.node-version
           package-manager-cache: false
 
-      - name: Test the movement rule on ARM
+      - name: Test the movement rule and the path search on ARM
         if: runner.os == 'macOS'
         run: |
           test "$(uname -m)" = arm64
-          (cd go && go test -count=1 ./walk)
-          node --test packages/tilewright-pack/test/walk.test.js
+          (cd go && go test -count=1 ./walk ./nav)
+          node --test packages/tilewright-pack/test/walk.test.js packages/tilewright-pack/test/nav.test.js

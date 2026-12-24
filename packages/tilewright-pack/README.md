@@ -70,6 +70,13 @@ same results to the last bit as the Go package `walk`, so a browser can move a
 player at once while the server decides. See
 [WALKING.md](../../docs/WALKING.md).
 
+## Paths
+
+`@seraphinastudios/tilewright-pack/nav` is another module of plain JavaScript. It
+finds paths for the bodies that `walk` moves, such as from a player to where they
+clicked, and gives the same ones as the Go package `nav`. See
+[PATHS.md](../../docs/PATHS.md).
+
 ## Loading the module
 
 `initialize()` loads the WebAssembly module once and returns a promise.

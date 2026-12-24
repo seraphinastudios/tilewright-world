@@ -15,7 +15,7 @@ build provenance attestation. `.github/workflows/release.yml` does the work.
 | `tilewright-X.Y.Z-macos-arm64.tar.gz` | The CLI for macOS on Apple silicon |
 | `tilewright-X.Y.Z-windows-amd64.zip` | The CLI for Windows x86_64, with the C runtime linked in |
 | `tilewright-world-X.Y.Z-source.tar.gz` | `git archive` of the released commit |
-| `seraphinastudios-tilewright-pack-X.Y.Z.tgz` | The npm package `@seraphinastudios/tilewright-pack`, the browser pack reader with the piece reader ([PIECE.md](spec/PIECE.md)) and the movement rule ([WALKING.md](WALKING.md)) (`packages/tilewright-pack`), built by `tools/build-wasm.sh` |
+| `seraphinastudios-tilewright-pack-X.Y.Z.tgz` | The npm package `@seraphinastudios/tilewright-pack`, the browser pack reader with the piece reader ([PIECE.md](spec/PIECE.md)), the movement rule ([WALKING.md](WALKING.md)) and the search for paths ([PATHS.md](PATHS.md)) (`packages/tilewright-pack`), built by `tools/build-wasm.sh` |
 | `tilewright-world-X.Y.Z-crate-candidates.tar.gz` | The five `.crate` archives at the crate version, and `candidate.json`. The first release at a crate version publishes them to crates.io (see "Crate versions") |
 | `SHA256SUMS` | The SHA-256 digest of every other asset |
 

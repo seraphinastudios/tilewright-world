@@ -1,0 +1,85 @@
+{
+  "format": "tilewright.nav-expected/1",
+  "cases": {
+    "nothing in the way":
+      {"work":14,"points":[[5300,2111,0]],"steps":14,"end":[5274,2104,0]},
+    "already there":
+      {"work":0,"points":[],"steps":0,"end":[1536,1536,0]},
+    "round the corner of a wall":
+      {"work":94,"points":[[1806,835,0],[2053,671,0],[3162,704,0],[3433,970,0],[4608,3584,0]],"steps":22,"end":[4577,3517,0]},
+    "through an opening of one tile":
+      {"work":76,"points":[[1806,3261,0],[2053,3424,0],[3162,3391,0],[3433,3126,0],[4400,512,0]],"steps":22,"end":[4406,494,0]},
+    "exactly as wide as the passage":
+      {"work":31,"points":[[2146,1545,0],[2347,1632,0],[2504,1815,0],[2560,2048,0],[2546,5239,0],[2430,5462,0],[1536,6656,0]],"steps":31,"end":[1536,6656,0]},
+    "too wide for a passage that others take":
+      {"work":46,"points":[[2301,2555,0]],"steps":5,"end":[2280,2546,0]},
+    "no way between two walls that meet at a corner":
+      {"work":16,"points":[[1984,960,0]],"steps":4,"end":[1845,918,0]},
+    "round a tree that is straight ahead":
+      {"work":46,"points":[[2560,2222,0],[4608,1536,0]],"steps":12,"end":[4470,1584,0]},
+    "between a tree and a wall":
+      {"work":48,"points":[[2027,2110,0],[2295,2581,0],[2365,3577,0],[764,5628,0],[512,5632,0]],"steps":19,"end":[497,5637,0]},
+    "no way between two trees, but round them":
+      {"work":70,"points":[[4074,2110,0],[4414,2553,0],[2809,4602,0],[2560,4608,0]],"steps":16,"end":[2583,4600,0]},
+    "between two trees that stand diagonally":
+      {"work":24,"points":[[2380,1536,0],[1799,2595,0],[1536,3584,0]],"steps":10,"end":[1571,3464,0]},
+    "a gap that is a little wider than the body":
+      {"work":42,"points":[[1936,2330,0],[2020,2560,0],[1846,2968,0],[512,4608,0]],"steps":15,"end":[457,4674,0]},
+    "down a ledge":
+      {"work":12,"points":[[4608,1536,0]],"steps":12,"end":[4688,1536,0]},
+    "up a ledge there is only the way round, over a step":
+      {"work":106,"points":[[2551,3295,10],[833,1488,20],[512,512,20]],"steps":20,"end":[526,548,20]},
+    "no way up a ledge":
+      {"work":58,"points":[[2355,512,0]],"steps":6,"end":[2520,512,0]},
+    "from one high tile over the corner of a pit to the next":
+      {"work":4,"points":[[2560,2560,20]],"steps":4,"end":[2520,2520,20]},
+    "everything around is unknown":
+      {"work":71,"points":[[2765,1024,0]],"steps":5,"end":[2764,1024,0]},
+    "a goal behind a closed wall":
+      {"work":111,"points":[[3789,1536,0]],"steps":10,"end":[3789,1550,0]},
+    "a goal in the middle of a wall":
+      {"work":13,"points":[[2765,1536,0]],"steps":7,"end":[2734,1521,0]},
+    "a goal at a tree":
+      {"work":18,"points":[[3567,800,0],[4096,1067,0],[4185,1251,0]],"steps":11,"end":[4238,1154,0]},
+    "a goal too near to a wall":
+      {"work":13,"points":[[2765,1536,0]],"steps":7,"end":[2734,1521,0]},
+    "shut in":
+      {"work":4,"points":[[1741,1536,0]],"steps":1,"end":[1741,1536,0]},
+    "a door closed on the body: out on one side":
+      {"work":5,"points":[[2043,1507,0],[1986,1478,0],[1929,1449,0],[1872,1420,0],[1815,1391,0],[1758,1362,0],[1701,1333,0],[512,512,0]],"steps":5,"end":[638,597,0]},
+    "round a swamp":
+      {"work":38,"points":[[1051,1022,0],[5376,1024,0],[5632,1536,0]],"steps":16,"end":[5602,1366,0]},
+    "through a swamp that is too long to go round":
+      {"work":68,"points":[[2560,5632,0]],"steps":6,"end":[2600,5632,0]},
+    "along a road instead of over grass":
+      {"work":104,"points":[[768,1024,0],[8448,1024,0],[8704,512,0]],"steps":26,"end":[8758,387,0]},
+    "the limit is met before the goal":
+      {"work":40,"points":[[512,1741,0]],"steps":4,"end":[512,1741,0]},
+    "the slowest body does not try out more steps than the limit":
+      {"work":100,"points":[[1312,512,0]],"steps":50,"end":[1312,512,0]},
+    "the fastest body round a corner":
+      {"work":94,"points":[[1662,771,0],[1791,641,0],[2049,554,0],[3170,573,0],[3374,675,0],[3488,825,0],[4608,3584,0]],"steps":8,"end":[4590,3539,0]},
+    "west and north of the plane's origin":
+      {"work":94,"points":[[-1266,-2237,0],[-1019,-2401,0],[90,-2368,0],[361,-2102,0],[1536,512,0]],"steps":22,"end":[1505,445,0]},
+    "far out on the plane":
+      {"work":125,"points":[[2251799813684500,-2251799813687432,0],[2251799813684230,-2251799813687701,0],[2251799813683110,-2251799813687616,0],[2251799813682838,-2251799813687350,0],[2251799813681664,-2251799813683712,0]],"steps":27,"end":[2251799813681699,-2251799813683818,0]}
+  },
+  "random_searches": {
+    "a person among walls and trees":
+      {"outcomes":[371,227,2],"hashes":[486567376,1200392197,3610449440,2721231464,3791687256,4193755750,859413247,1395065245,2723455413,1002364704,2162898420,176795952]},
+    "a person on uneven ground":
+      {"outcomes":[490,104,6],"hashes":[3611157324,290407953,321972895,3772911159,2699327811,2378146956,4214189957,2945085907,3775127341,3325232656,2917051619,593443311]},
+    "a person in the thick of it":
+      {"outcomes":[15,584,1],"hashes":[4018150788,1967221876,3344608482,4202548317,962384567,2854450192,1045353984,1995511756,1604912461,1275942816,2180742096,1224485220]},
+    "a person choosing the ground":
+      {"outcomes":[327,110,163],"hashes":[3507747445,1715676607,480477263,1481646254,4035810146,404024407,600481831,1559316517,26278105,2197778442,421507304,2597033832]},
+    "a body as wide as a tile":
+      {"outcomes":[202,196,2],"hashes":[1409043207,599824573,1818753749,1792816606,1233026968,3733403815,2830586849,668825502]},
+    "the widest body":
+      {"outcomes":[233,143,24],"hashes":[3684560742,3554407758,3950354309,2812930895,1701604208,3311732218,2365041653,51864391]},
+    "a thin body between ledges":
+      {"outcomes":[22,354,24],"hashes":[2112481200,2667533720,2168007663,338208748,180207935,3954468302,3691312487,367296129]},
+    "the fastest body":
+      {"outcomes":[52,141,207],"hashes":[137212994,234465734,1616078910,2738441031,3494092209,139354035,1615484875,2395654486]}
+  }
+}
