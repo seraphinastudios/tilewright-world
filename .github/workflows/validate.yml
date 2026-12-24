@@ -124,7 +124,16 @@ jobs:
       - name: Lint
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
+      # Vega's runner services start jobs with umask 077, which hides what the
+      # file permission tests look for. This is the usual one.
       - name: Test
+        if: runner.os == 'macOS'
+        run: |
+          umask 022
+          cargo test --locked --workspace --all-targets --no-fail-fast
+
+      - name: Test
+        if: runner.os != 'macOS'
         run: cargo test --locked --workspace --all-targets --no-fail-fast
 
       # The macOS runners are ARM, where Go may join a product and a sum into
