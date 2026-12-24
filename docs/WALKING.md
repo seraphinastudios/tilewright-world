@@ -82,11 +82,12 @@ numbers and so is exact.
 **Too near already.** A body can be nearer than that, because a door closed on it
 or the game put it there. Then it may not get any nearer to that thing, but may
 move away and along it, so it gets out and does not walk through. Only a body
-whose centre is within 1/64 of a tile of the thing's middle may come out on either
-side. A body that stepped
-down from high ground is still partly on it: that ground does not block until
-the body has left it completely. So nobody is caught between a ledge and
-a tree at its foot.
+whose centre is within 1/64 of a tile of the thing's middle may come out on
+either side.
+
+A body that stepped down from high ground is still partly on it: that ground
+does not block until the body has left it completely. So nobody is caught
+between a ledge and a tree at its foot.
 
 **Height.** Z is the height of the ground of the tile under the centre. It
 changes at once from tile to tile; gliding between heights is left to the
@@ -135,8 +136,8 @@ other programs running:
 
 | | Go | Node 26 |
 | --- | --- | --- |
-| Open ground | 0.2 µs | 0.2 µs |
-| Among walls and trees | 0.6 µs | 0.9 µs |
+| Open ground | 0.2 µs | 0.3 µs |
+| Among walls and trees | 0.6 µs | 1.2 µs |
 | In the thick of it, 60 % of the tiles blocked | 1.2 µs | 1.7 µs |
 
 The time grows with the speed. `go test ./walk -run '^$' -bench Step` measures
