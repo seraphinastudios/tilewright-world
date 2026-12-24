@@ -426,6 +426,41 @@ func TestStaysOnTheLedge(t *testing.T) {
 	}
 }
 
+// The limit can be met anywhere, also while the walker tries places beside the
+// goal to end at. The path must then not lead back to where it started.
+func TestALimitedPathDoesNotTurnBack(t *testing.T) {
+	g := groundFunc(func(x, y int64) walk.Tile {
+		if x >= 4 {
+			return walk.Tile{Height: 20, Solid: x == 6 && abs(y) <= 1}
+		}
+		return walk.Tile{}
+	})
+	from, to := walk.Position{X: 9000, Y: 512}, walk.Position{X: 4096, Y: 512}
+	for _, speed := range []float64{1.0 / 64, 1.0 / 16, 0.34, 1} {
+		body := person
+		body.Speed = speed
+		f, w := newFinder(t, body)
+		for limit := 20; limit < 3000; limit += 20 {
+			path, err := f.Find(context.Background(), g, Query{From: from, To: to, Limit: limit}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			at, next, far := from, 0, 0.0
+			for {
+				dx, dy, then := f.Steer(path.Points, next, at)
+				if next = then; next == len(path.Points) {
+					break
+				}
+				at, _ = w.Step(g, at, dx, dy)
+				far = max(far, between(at, from))
+			}
+			if between(at, from) < far-float64(f.Reach()) {
+				t.Fatalf("speed %v, limit %d: %v turns back to %v", speed, limit, path, at)
+			}
+		}
+	}
+}
+
 // Near is not there: a goal within half a step can be up on a cliff.
 func TestAGoalUpACliffIsNotReachedFromItsFoot(t *testing.T) {
 	body := person

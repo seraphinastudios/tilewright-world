@@ -197,10 +197,10 @@ class Search {
       if (this.straightAhead()) return this.answer(REACHED);
       if (this.walked >= this.budget) return this.cut(1);
     }
-    this.foot = this.to;
-    if (!this.settled(this.to.x, this.to.y)) {
-      if (this.standable) this.foot = this.besideGoal();
-      else this.target = this.besideGoal();
+    if (!this.standable) this.target = this.placeBeside(this.to, false);
+    this.foot = this.target;
+    if ((this.standable || this.target !== this.to) && !this.settled(this.target.x, this.target.y)) {
+      this.foot = this.placeBeside(this.target, true);
     }
     for (;;) {
       let outcome = this.run();
@@ -230,11 +230,11 @@ class Search {
       if (stuck < 0) return this.answer(outcome);
       if (this.walked >= this.budget) return this.cut(stuck);
       if (this.looked >= this.limit) {
-        this.path.length = stuck;
+        this.stopAt(stuck, this.missed);
         return this.answer(LIMITED);
       }
       if (!this.ban(stuck, last) && outcome !== REACHED) {
-        this.path.length = stuck;
+        this.stopAt(stuck, this.missed);
         return this.answer(outcome);
       }
     }
@@ -242,15 +242,22 @@ class Search {
 
   cut(stuck) {
     this.budget = this.limit;
+    this.stopAt(stuck, true);
+    return this.answer(LIMITED);
+  }
+
+  stopAt(stuck, halt) {
+    if (this.missed && !this.inReach(this.halt, this.path[stuck])) halt = false;
     this.path.length = stuck;
+    if (!halt) return;
     this.path.push({ ...this.halt, node: -1, cost: 0 });
     if (this.follow(this.path) >= 0) this.path.length = stuck;
-    return this.answer(LIMITED);
   }
 
   land() {
     const last = this.path[this.path.length - 1];
     const end = { x: last.x, y: last.y };
+    const { halt } = this;
     const { reach } = this.finder;
     let best = end;
     let bestSquare = Infinity;
@@ -273,7 +280,10 @@ class Search {
     }
     last.x = best.x;
     last.y = best.y;
-    return best === end ? NOWHERE : BESIDE;
+    if (best !== end) return BESIDE;
+    this.halt = halt;
+    this.missed = true;
+    return NOWHERE;
   }
 
   answer(outcome) {
@@ -290,15 +300,17 @@ class Search {
   }
 
   level(a, b) {
-    const { height } = this.tiles[this.tileAt(b.x >> 10, b.y >> 10)];
-    const rise = height - this.tiles[this.tileAt(a.x >> 10, a.y >> 10)].height;
-    return Math.abs(rise) <= this.finder.climb;
+    return this.inReach(a, b) && this.inReach(b, a);
   }
 
   isAt(at, end) {
+    return this.inReach(at, end) && this.canWalk(at, end);
+  }
+
+  inReach(at, end) {
     const { height } = this.tiles[this.tileAt(end.x >> 10, end.y >> 10)];
-    const below = height - this.tiles[this.tileAt(at.x >> 10, at.y >> 10)].height;
-    return below <= this.finder.climb && this.canWalk(at, end);
+    const rise = height - this.tiles[this.tileAt(at.x >> 10, at.y >> 10)].height;
+    return rise <= this.finder.climb;
   }
 
   step(walker, at, dx, dy) {
@@ -583,18 +595,17 @@ class Search {
     return this.follow(this.path) < 0;
   }
 
-  besideGoal() {
+  placeBeside(around, clear) {
     const grain = 128;
-    const foot = this.free(this.to.x, this.to.y);
-    let best = this.to;
+    let best = around;
     let bestSquare = Infinity;
     for (let ring = 1; ring <= (2 * UNIT) / grain && ring * grain * ring * grain < bestSquare; ring++) {
       for (let y = -ring; y <= ring; y++) {
         const gap = y !== -ring && y !== ring ? 2 * ring : 1;
         for (let x = -ring; x <= ring; x += gap) {
-          const p = { x: this.to.x + x * grain, y: this.to.y + y * grain };
-          const square = squareBetween(p, this.to);
-          if (square < bestSquare && this.settled(p.x, p.y) && (!foot || this.level(p, this.to))) {
+          const p = { x: around.x + x * grain, y: around.y + y * grain };
+          const square = squareBetween(p, around);
+          if (square < bestSquare && this.free(p.x, p.y) && (!clear || (this.settled(p.x, p.y) && this.level(p, around)))) {
             best = p;
             bestSquare = square;
           }
@@ -715,7 +726,7 @@ class Search {
       this.state[id] = DONE;
       const rest = id % PER_ROOM;
       const r = this.rooms[(id - rest) / PER_ROOM];
-      if (foot !== this.to && enough === Infinity && r.x === footX && r.y === footY && Math.floor(rest / PER_QUARTER) === footQuarter) {
+      if (foot !== target && enough === Infinity && r.x === footX && r.y === footY && Math.floor(rest / PER_QUARTER) === footQuarter) {
         enough = this.looked + (this.looked - before) + 256;
       }
       if (offered && r.x === goalX && r.y === goalY && Math.floor(rest / PER_QUARTER) === goalQuarter) {

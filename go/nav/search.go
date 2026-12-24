@@ -59,7 +59,7 @@ type search struct {
 	rooms []room
 
 	from, to, target point
-	foot             point // beside a goal at the foot of high ground, or the goal
+	foot             point // beside a target at the foot of high ground, or the target
 	standable        bool  // the search is for the goal itself
 	direct           bool  // the way from a seed to the target is to be tried
 	seeds            []place
@@ -105,16 +105,15 @@ func (s *search) find() (Path, error) {
 			return s.cut(1), nil
 		}
 	}
-	s.foot = s.to
-	if !s.settled(s.to.x, s.to.y) {
-		// Nobody can be at the goal, or only who jumps down there from high
-		// ground, so the search would look everywhere. The nearest place
-		// where a body could be ends it earlier.
-		if s.standable {
-			s.foot = s.besideGoal()
-		} else {
-			s.target = s.besideGoal()
-		}
+	// If nobody can be at the goal, the search would look everywhere. The
+	// nearest place where a body could be ends it earlier.
+	if !s.standable {
+		s.target = s.placeBeside(s.to, false)
+	}
+	// The same if only who jumps down from high ground gets there.
+	s.foot = s.target
+	if s.offered() && !s.settled(s.target.x, s.target.y) {
+		s.foot = s.placeBeside(s.target, true)
 	}
 	for {
 		if err := s.ctx.Err(); err != nil {
@@ -161,10 +160,10 @@ func (s *search) find() (Path, error) {
 		case s.walked >= s.budget:
 			return s.cut(stuck), nil
 		case s.looked >= s.query.Limit:
-			s.path = s.path[:stuck]
+			s.stopAt(stuck, s.missed)
 			return s.answer(Limited), nil
 		case !s.ban(stuck, last) && outcome != Reached:
-			s.path = s.path[:stuck]
+			s.stopAt(stuck, s.missed)
 			return s.answer(outcome), nil
 		}
 	}
@@ -174,11 +173,23 @@ func (s *search) find() (Path, error) {
 // walker got to, on its way to s.path[stuck].
 func (s *search) cut(stuck int) Path {
 	s.budget = s.query.Limit
-	s.path = append(s.path[:stuck], place{point: s.halt, node: -1})
-	if s.follow(s.path) >= 0 {
-		s.path = s.path[:stuck]
-	}
+	s.stopAt(stuck, true)
 	return s.answer(Limited)
+}
+
+// stopAt ends the path before the point that the walker did not get to: where
+// it halted, if that is wanted and not down a ledge beside the end.
+func (s *search) stopAt(stuck int, halt bool) {
+	if s.missed && !s.inReach(s.halt, s.path[stuck].point) {
+		halt = false
+	}
+	s.path = s.path[:stuck]
+	if halt {
+		s.path = append(s.path, place{point: s.halt, node: -1})
+		if s.follow(s.path) >= 0 {
+			s.path = s.path[:stuck]
+		}
+	}
 }
 
 const (
@@ -193,7 +204,7 @@ const (
 // or at least somewhere from where it could walk there.
 func (s *search) land() int {
 	last := len(s.path) - 1
-	end := s.path[last].point
+	end, halt := s.path[last].point, s.halt
 	best, bestSquare := end, int64(math.MaxInt64)
 	for _, away := range [2]int64{s.finder.reach / 2, s.finder.reach} {
 		for _, way := range ways[:8] {
@@ -220,6 +231,8 @@ func (s *search) land() int {
 	if best != end {
 		return beside
 	}
+	// As the walk to the end itself left it.
+	s.halt, s.missed = halt, true
 	return nowhere
 }
 
@@ -247,14 +260,18 @@ func (s *search) within(a, b point) bool {
 // isAt says whether a body that stopped near a place has come to it: a way leads
 // on from there, and not up a ledge that the body is still partly on.
 func (s *search) isAt(at, end point) bool {
-	below := int64(s.tile(int32(end.x>>10), int32(end.y>>10)).height) - int64(s.tile(int32(at.x>>10), int32(at.y>>10)).height)
-	return below <= s.finder.climb && s.canWalk(at, end)
+	return s.inReach(at, end) && s.canWalk(at, end)
+}
+
+// inReach says whether the end is no higher above a body than it can climb.
+func (s *search) inReach(at, end point) bool {
+	rise := int64(s.tile(int32(end.x>>10), int32(end.y>>10)).height) - int64(s.tile(int32(at.x>>10), int32(at.y>>10)).height)
+	return rise <= s.finder.climb
 }
 
 // level says whether a body can step between the tiles of two points both ways.
 func (s *search) level(a, b point) bool {
-	rise := int64(s.tile(int32(b.x>>10), int32(b.y>>10)).height) - int64(s.tile(int32(a.x>>10), int32(a.y>>10)).height)
-	return -s.finder.climb <= rise && rise <= s.finder.climb
+	return s.inReach(a, b) && s.inReach(b, a)
 }
 
 func squareBetween(a, b point) int64 {
@@ -287,14 +304,12 @@ func (s *search) straightAhead() bool {
 	return s.follow(s.path) < 0
 }
 
-// besideGoal looks around a goal where nobody can be, up to two tiles away,
-// for the nearest place where a body could be. Beside a goal that is only at
-// the foot of high ground, the place must be on the goal's level. It returns
-// the goal itself if there is none.
-func (s *search) besideGoal() point {
+// placeBeside looks around a point, up to two tiles away, for the nearest other
+// place where a body could be. With clear it must be on the same level and
+// clear of high ground. It returns the point itself if there is none.
+func (s *search) placeBeside(around point, clear bool) point {
 	const grain = 128
-	foot := s.free(s.to.x, s.to.y)
-	best, bestSquare := s.to, int64(math.MaxInt64)
+	best, bestSquare := around, int64(math.MaxInt64)
 	for ring := int64(1); ring <= 2*unit/grain && ring*grain*ring*grain < bestSquare; ring++ {
 		for y := -ring; y <= ring; y++ {
 			gap := int64(1)
@@ -302,8 +317,8 @@ func (s *search) besideGoal() point {
 				gap = 2 * ring
 			}
 			for x := -ring; x <= ring; x += gap {
-				p := point{s.to.x + x*grain, s.to.y + y*grain}
-				if square := squareBetween(p, s.to); square < bestSquare && s.settled(p.x, p.y) && (!foot || s.level(p, s.to)) {
+				p := point{around.x + x*grain, around.y + y*grain}
+				if square := squareBetween(p, around); square < bestSquare && s.free(p.x, p.y) && (!clear || s.settled(p.x, p.y) && s.level(p, around)) {
 					best, bestSquare = p, square
 				}
 			}
@@ -427,7 +442,7 @@ func (s *search) run() (Outcome, error) {
 		}
 		n.state = done
 		r := &s.rooms[e.node/perRoom]
-		if s.foot != s.to && enough == math.MaxInt && r.x == footX && r.y == footY && e.node%perRoom/(4*kinds) == footQuarter {
+		if s.foot != s.target && enough == math.MaxInt && r.x == footX && r.y == footY && e.node%perRoom/(4*kinds) == footQuarter {
 			// Below the high ground the search is done. The way over it and
 			// down to the goal may take as long again, and a little.
 			enough = s.looked + (s.looked - before) + 256
