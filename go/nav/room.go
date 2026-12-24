@@ -123,6 +123,18 @@ func (s *search) tileAt(x, y int32) int32 {
 	return int32(len(s.tiles) - 1)
 }
 
+// tile returns a tile. It may move the others, so earlier pointers to tiles
+// are not to be used after it, and likewise with room.
+func (s *search) tile(x, y int32) *tile {
+	i := s.tileAt(x, y)
+	return &s.tiles[i]
+}
+
+func (s *search) room(x, y int32) *room {
+	i := s.roomAt(x, y)
+	return &s.rooms[i]
+}
+
 // holds says whether a slot of the table is in use. What earlier searches
 // left there is not, so the table need not be cleared.
 func (s *search) holds(slot, i int32) bool {
@@ -173,7 +185,7 @@ func (s *search) roomAt(x, y int32) int32 {
 	lowest, highest := int64(r.height), int64(r.height)
 	for k := range 9 {
 		dx, dy := int64(k%3-1), int64(k/3-1)
-		t := s.tiles[s.tileAt(x+int32(dx), y+int32(dy))]
+		t := s.tile(x+int32(dx), y+int32(dy))
 		if t.solid {
 			r.solid |= 1 << k
 		} else {
@@ -228,7 +240,7 @@ func (s *search) clearOf(mask uint16, x, y int64) bool {
 // free says whether a body can be at a point, in units from the start's
 // tile. It may still be partly on high ground.
 func (s *search) free(x, y int64) bool {
-	r := &s.rooms[s.roomAt(int32(x>>10), int32(y>>10))]
+	r := s.room(int32(x>>10), int32(y>>10))
 	if r.open {
 		return true
 	}
@@ -242,6 +254,12 @@ func (s *search) free(x, y int64) bool {
 		}
 	}
 	return true
+}
+
+// settled says whether a body can be at a point and stay clear of high ground
+// too.
+func (s *search) settled(x, y int64) bool {
+	return s.free(x, y) && s.clearOf(s.room(int32(x>>10), int32(y>>10)).high, x&(unit-1), y&(unit-1))
 }
 
 // shape works out a room's quarters.

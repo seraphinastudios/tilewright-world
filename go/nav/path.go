@@ -23,7 +23,7 @@ func (s *search) trace(from, to point) (cost int64, clear bool) {
 	clear = true
 	at, px, py := 0.0, float64(from.x), float64(from.y)
 	for {
-		r := &s.rooms[s.roomAt(x, y)]
+		r := s.room(x, y)
 		// Where the line leaves the tile: at the end, or over a side.
 		leave, qx, qy := 1.0, float64(to.x), float64(to.y)
 		nextX, nextY := x, y
@@ -247,15 +247,16 @@ func (s *search) tighten(path []place) {
 }
 
 // follow lets the walker follow a path as Steer leads it. It returns the
-// index of the point the walker does not get to, or -1 if it gets to the
-// end.
+// index of the point the walker does not get to, or -1 if it gets to the end.
+// It does not if it stops near the end but on the wrong side, as below a ledge.
 func (s *search) follow(path []place) int {
 	at := s.from
+	s.missed = false
 	for next := 1; next < len(path); next++ {
 		to := path[next].point
 		best, left := int64(math.MaxInt64), patience
 		for !s.within(at, to) {
-			if s.walked >= s.budget || left == 0 {
+			if s.walked >= s.budget || left == 0 || s.walked%1024 == 1023 && s.ctx.Err() != nil {
 				s.halt = at
 				return next
 			}
@@ -268,6 +269,11 @@ func (s *search) follow(path []place) int {
 			dx, dy := direction(to.x-at.x, to.y-at.y)
 			at = s.step(s.finder.walker, at, dx, dy)
 		}
+	}
+	s.halt = at
+	if last := len(path) - 1; !s.isAt(at, path[last].point) {
+		s.missed = true
+		return last
 	}
 	return -1
 }

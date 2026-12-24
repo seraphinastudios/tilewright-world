@@ -48,7 +48,7 @@ gives each search a ground that answers from a copy of their state.
 | Outcome | Meaning |
 | --- | --- |
 | Reached | To the goal |
-| Nearest | There is no way to the goal, or no body can be there, as in a wall. The path leads to the nearest place that can be reached |
+| Nearest | There is no way to the goal, or no body can be there, as in a wall. The path leads to the nearest place that can be reached. Also if the steps of the body would carry it past the goal and down a ledge: then the path ends within a step of the goal |
 | Limited | The search met its limit before it found the goal. The path leads to the nearest place found until then |
 
 **Unwelcome tiles.** `Extra` says for each tile, in hundredths, how much longer
@@ -56,7 +56,8 @@ a way through it counts: with 100, twice as long. For roads that are better than
 the rest, give the rest something.
 
 **The limit** bounds every search. It counts places looked at, of which a tile has
-12 or so, and separately steps tried out; neither gets above it. Memory grows with
+12 or so, and separately steps tried out; neither gets above it. A few tiles
+around the start and the goal are looked at in any case. Memory grows with
 the places looked at, not with what the ground or the goal says. A goal out of
 reach is what costs most, because everything within reach is looked at.
 
@@ -102,8 +103,13 @@ one-way. A body that has just stepped down is still partly on the high ground an
 may step back, or over the corner of a pit onto the next high tile, as the
 movement rule lets it.
 
-**A start inside something**, because a door closed, is left by the nearest way out
-that the movement rule allows.
+**A start inside something**, because a door closed, is left by the nearest way
+straight out, up to two tiles long, that the movement rule allows.
+
+**A goal at the foot of high ground**, nearer than the body's radius, can only be
+got to by who comes down there. Once the search has got to the ground beside it,
+it looks for a way over the top for about as long again, and then leads to the
+nearest place.
 
 **Length.** On generated ground of 16 by 16 tiles, 9 of 10 paths were within 1 % of
 the shortest way on a grid of 1/16 tile, and the longest was 4 % longer.
@@ -119,6 +125,12 @@ the shortest way on a grid of 1/16 tile, and the longest was 4 % longer.
 - The movement rule rounds to whole units. A body that passes a corner at exactly
   its radius can sometimes slip by where, by the shapes, there is no way. The
   search does not look for that.
+
+- A way out for a start inside something is only looked for straight ahead, in 16
+  directions. A body that must turn to get out, such as a wide one in a narrow
+  door, may stay where it is.
+- A goal at the foot of high ground may be called out of reach though there is a
+  long way round to the top.
 
 ## The same on every processor
 

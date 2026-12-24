@@ -97,6 +97,26 @@
       "rows": ["22...", "22..."]
     },
     {
+      "name": "a goal at the edge of a ledge, which a step more would leave", "outcome": "nearest",
+      "body": "person", "from": [6016, 1536], "to": [4096, 1536],
+      "rows": ["....222", "....222", "....222"]
+    },
+    {
+      "name": "within half a step of a goal up a cliff", "outcome": "nearest",
+      "body": "fastest", "from": [2500, 512], "to": [3533, 512],
+      "rows": ["...222", "...222"]
+    },
+    {
+      "name": "a goal at the foot of a cliff, close to a way up", "outcome": "reached",
+      "body": "person", "from": [512, 512], "to": [2972, 1536],
+      "rows": ["...222", "...222", "...222", "...1.."]
+    },
+    {
+      "name": "a very far goal and hardly any limit", "outcome": "limited", "limit": 3,
+      "body": "person", "from": [512, 512], "to": [1048576, 1048576],
+      "rows": ["....", ".T..", "...."]
+    },
+    {
       "name": "from one high tile over the corner of a pit to the next", "outcome": "reached",
       "body": "person", "from": [1536, 1536], "to": [2560, 2560],
       "rows": ["####", "#2.#", "#.2#", "####"]

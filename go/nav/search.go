@@ -59,8 +59,9 @@ type search struct {
 	rooms []room
 
 	from, to, target point
-	standable        bool // a body can be at the goal
-	direct           bool // the way from a seed to the target is to be tried
+	foot             point // beside a goal at the foot of high ground, or the goal
+	standable        bool  // the search is for the goal itself
+	direct           bool  // the way from a seed to the target is to be tried
 	seeds            []place
 	queue            []entry
 	order            int32
@@ -69,7 +70,8 @@ type search struct {
 	near             []int32
 
 	path, spare, tight []place
-	halt               point // where the walker was when follow gave up
+	halt               point // where the walker was when follow ended
+	missed             bool  // it was at the end, but on the wrong side
 	// Places looked at, steps tried out, and how many of those there may be.
 	looked, walked, budget int
 }
@@ -90,10 +92,10 @@ func (s *search) end() {
 }
 
 func (s *search) find() (Path, error) {
-	s.standable = s.free(s.to.x, s.to.y)
 	s.target, s.direct = s.to, true
+	s.standable = s.free(s.to.x, s.to.y)
 	if s.standable {
-		if s.within(s.from, s.to) {
+		if s.within(s.from, s.to) && s.isAt(s.from, s.to) {
 			return Path{Outcome: Reached}, nil
 		}
 		if s.straightAhead() {
@@ -102,10 +104,17 @@ func (s *search) find() (Path, error) {
 		if s.walked >= s.budget {
 			return s.cut(1), nil
 		}
-	} else {
-		// Nobody can be at the goal, so the search would look everywhere.
-		// The nearest place where a body could be ends it earlier.
-		s.target = s.besideGoal()
+	}
+	s.foot = s.to
+	if !s.settled(s.to.x, s.to.y) {
+		// Nobody can be at the goal, or only who jumps down there from high
+		// ground, so the search would look everywhere. The nearest place
+		// where a body could be ends it earlier.
+		if s.standable {
+			s.foot = s.besideGoal()
+		} else {
+			s.target = s.besideGoal()
+		}
 	}
 	for {
 		if err := s.ctx.Err(); err != nil {
@@ -129,11 +138,22 @@ func (s *search) find() (Path, error) {
 		raw := s.path
 		s.straighten()
 		stuck := s.follow(s.path)
-		if stuck >= 0 && s.walked < s.budget {
+		if stuck >= 0 && !s.missed && s.walked < s.budget {
 			// Straightening went wrong, or the way is one that the walker
 			// does not get through.
 			s.path = append(s.path[:0], raw...)
 			stuck = s.follow(s.path)
+		}
+		if stuck >= 0 && s.missed && s.walked < s.budget {
+			switch s.land() {
+			case landed:
+				stuck = -1
+			case beside:
+				stuck = -1
+				if outcome == Reached {
+					outcome = Nearest
+				}
+			}
 		}
 		switch {
 		case stuck < 0:
@@ -161,6 +181,48 @@ func (s *search) cut(stuck int) Path {
 	return s.answer(Limited)
 }
 
+const (
+	nowhere = iota
+	beside
+	landed
+)
+
+// land is for a path whose last step leads too far, such as over a ledge
+// next to the goal. Steps are equally long, so it lets the path end a little
+// beside the goal, until the body comes to stand within reach of the goal,
+// or at least somewhere from where it could walk there.
+func (s *search) land() int {
+	last := len(s.path) - 1
+	end := s.path[last].point
+	best, bestSquare := end, int64(math.MaxInt64)
+	for _, away := range [2]int64{s.finder.reach / 2, s.finder.reach} {
+		for _, way := range ways[:8] {
+			by := away
+			if way[0] != 0 && way[1] != 0 {
+				by = away * 3 / 4
+			}
+			to := point{end.x + int64(way[0])*by, end.y + int64(way[1])*by}
+			if !s.settled(to.x, to.y) || !s.canWalk(to, end) {
+				continue
+			}
+			s.path[last].point = to
+			if s.follow(s.path) < 0 && s.isAt(s.halt, end) {
+				if s.within(s.halt, end) {
+					return landed
+				}
+				if square := squareBetween(s.halt, end); square < bestSquare {
+					best, bestSquare = to, square
+				}
+			}
+		}
+	}
+	s.path[last].point = best
+	if best != end {
+		return beside
+	}
+	return nowhere
+}
+
 func (s *search) work() int { return max(s.looked, s.walked) }
 
 func (s *search) answer(outcome Outcome) Path {
@@ -172,7 +234,7 @@ func (s *search) answer(outcome Outcome) Path {
 	for _, p := range s.path[1:] {
 		path.Points = append(path.Points, walk.Position{
 			X: s.tileX*unit + p.x, Y: s.tileY*unit + p.y,
-			Z: s.tiles[s.tileAt(int32(p.x>>10), int32(p.y>>10))].height,
+			Z: s.tile(int32(p.x>>10), int32(p.y>>10)).height,
 		})
 	}
 	return path
@@ -182,13 +244,26 @@ func (s *search) within(a, b point) bool {
 	return squareBetween(a, b) <= s.finder.reach*s.finder.reach
 }
 
+// isAt says whether a body that stopped near a place has come to it: a way leads
+// on from there, and not up a ledge that the body is still partly on.
+func (s *search) isAt(at, end point) bool {
+	below := int64(s.tile(int32(end.x>>10), int32(end.y>>10)).height) - int64(s.tile(int32(at.x>>10), int32(at.y>>10)).height)
+	return below <= s.finder.climb && s.canWalk(at, end)
+}
+
+// level says whether a body can step between the tiles of two points both ways.
+func (s *search) level(a, b point) bool {
+	rise := int64(s.tile(int32(b.x>>10), int32(b.y>>10)).height) - int64(s.tile(int32(a.x>>10), int32(a.y>>10)).height)
+	return -s.finder.climb <= rise && rise <= s.finder.climb
+}
+
 func squareBetween(a, b point) int64 {
 	return (a.x-b.x)*(a.x-b.x) + (a.y-b.y)*(a.y-b.y)
 }
 
 // WalkTile answers the walker from what the search already asked the game.
 func (s *search) WalkTile(x, y int64) walk.Tile {
-	t := &s.tiles[s.tileAt(int32(x-s.tileX), int32(y-s.tileY))]
+	t := s.tile(int32(x-s.tileX), int32(y-s.tileY))
 	return walk.Tile{Height: t.height, Solid: t.solid, Radius: t.radius}
 }
 
@@ -200,6 +275,10 @@ func (s *search) step(w walk.Walker, at point, dx, dy int32) point {
 // straightAhead tries the straight way to the goal, which is the best one
 // unless some tiles are unwelcome.
 func (s *search) straightAhead() bool {
+	// The limit bounds how many tiles this looks at too.
+	if abs(s.to.x>>10-s.from.x>>10)+abs(s.to.y>>10-s.from.y>>10) > int64(s.query.Limit) {
+		return false
+	}
 	cost, clear := s.trace(s.from, s.to)
 	if !clear || s.query.Extra != nil && cost > lengthBetween(s.from, s.to)*100+100 {
 		return false
@@ -209,10 +288,12 @@ func (s *search) straightAhead() bool {
 }
 
 // besideGoal looks around a goal where nobody can be, up to two tiles away,
-// for the nearest place where a body could be. It returns the goal itself if
-// there is none.
+// for the nearest place where a body could be. Beside a goal that is only at
+// the foot of high ground, the place must be on the goal's level. It returns
+// the goal itself if there is none.
 func (s *search) besideGoal() point {
 	const grain = 128
+	foot := s.free(s.to.x, s.to.y)
 	best, bestSquare := s.to, int64(math.MaxInt64)
 	for ring := int64(1); ring <= 2*unit/grain && ring*grain*ring*grain < bestSquare; ring++ {
 		for y := -ring; y <= ring; y++ {
@@ -222,7 +303,7 @@ func (s *search) besideGoal() point {
 			}
 			for x := -ring; x <= ring; x += gap {
 				p := point{s.to.x + x*grain, s.to.y + y*grain}
-				if square := squareBetween(p, s.to); square < bestSquare && s.free(p.x, p.y) {
+				if square := squareBetween(p, s.to); square < bestSquare && s.settled(p.x, p.y) && (!foot || s.level(p, s.to)) {
 					best, bestSquare = p, square
 				}
 			}
@@ -310,13 +391,16 @@ func (s *search) run() (Outcome, error) {
 	s.plant()
 	for i, seed := range s.seeds {
 		s.leave(int32(-1 - i))
-		if s.direct && (s.standable || s.target != s.to) && s.canWalk(seed.point, s.target) {
-			extra := s.tiles[s.tileAt(int32(seed.x>>10), int32(seed.y>>10))].extra
+		if s.direct && s.offered() && s.canWalk(seed.point, s.target) {
+			extra := s.tile(int32(seed.x>>10), int32(seed.y>>10)).extra
 			s.offerGoal(int32(-1-i), seed.cost+lengthBetween(seed.point, s.target)*int64(100+extra))
 		}
 	}
 	goalX, goalY := int32(s.target.x>>10), int32(s.target.y>>10)
 	goalQuarter := int32(quarterOf(s.target))
+	footX, footY := int32(s.foot.x>>10), int32(s.foot.y>>10)
+	footQuarter := int32(quarterOf(s.foot))
+	before, enough := s.looked, math.MaxInt
 	for len(s.queue) > 0 {
 		e := s.pop()
 		if e.node < 0 {
@@ -332,6 +416,9 @@ func (s *search) run() (Outcome, error) {
 		if s.looked >= s.query.Limit {
 			return Limited, nil
 		}
+		if s.looked >= enough {
+			return Nearest, nil
+		}
 		s.looked++
 		if s.looked%1024 == 0 {
 			if err := s.ctx.Err(); err != nil {
@@ -340,7 +427,12 @@ func (s *search) run() (Outcome, error) {
 		}
 		n.state = done
 		r := &s.rooms[e.node/perRoom]
-		if (s.standable || s.target != s.to) && r.x == goalX && r.y == goalY && e.node%perRoom/(4*kinds) == goalQuarter {
+		if s.foot != s.to && enough == math.MaxInt && r.x == footX && r.y == footY && e.node%perRoom/(4*kinds) == footQuarter {
+			// Below the high ground the search is done. The way over it and
+			// down to the goal may take as long again, and a little.
+			enough = s.looked + (s.looked - before) + 256
+		}
+		if s.offered() && r.x == goalX && r.y == goalY && e.node%perRoom/(4*kinds) == goalQuarter {
 			at := point{int64(n.x), int64(n.y)}
 			if s.canWalk(at, s.target) {
 				s.offerGoal(e.node, e.cost+lengthBetween(at, s.target)*int64(100+r.extra))
@@ -350,6 +442,10 @@ func (s *search) run() (Outcome, error) {
 	}
 	return Nearest, nil
 }
+
+// offered says whether there is a place to search for. Around a goal deep in
+// a wall there is none.
+func (s *search) offered() bool { return s.standable || s.target != s.to }
 
 func (s *search) offerGoal(parent int32, cost int64) {
 	if cost < s.goalCost {
@@ -362,18 +458,20 @@ func quarterOf(p point) int {
 	return int(p.x>>9&1 | p.y>>9&1<<1)
 }
 
+var ways = [16][2]int32{
+	{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 1}, {-1, 1}, {-1, -1}, {1, -1},
+	{2, 1}, {1, 2}, {-1, 2}, {-2, 1}, {-2, -1}, {-1, -2}, {1, -2}, {2, -1},
+}
+
 // plant finds where the search begins: at the start, or, if the body is too
 // near to something there, because a door closed on it, wherever it can walk
-// out.
+// straight out.
 func (s *search) plant() {
 	s.seeds = append(s.seeds[:0], place{point: s.from, node: -1})
 	if s.free(s.from.x, s.from.y) {
 		return
 	}
-	for _, way := range [16][2]int32{
-		{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 1}, {-1, 1}, {-1, -1}, {1, -1},
-		{2, 1}, {1, 2}, {-1, 2}, {-2, 1}, {-2, -1}, {-1, -2}, {1, -2}, {2, -1},
-	} {
+	for _, way := range ways {
 		at := s.from
 		for range 2 * unit / probeUnits {
 			next := s.step(s.finder.probe, at, way[0], way[1])
@@ -458,7 +556,8 @@ func (s *search) opening(index int32, q, side, kind, body int) (point, bool) {
 			}
 			behind, corner = s.tileAt(r.x+x, r.y), y0*2
 		}
-		beyond, there := &s.tiles[s.tileAt(r.x+x, r.y+y)], int64(s.tiles[behind].height)
+		beyond := s.tile(r.x+x, r.y+y)
+		there := int64(s.tiles[behind].height)
 		near := s.finder.radius - 1
 		switch {
 		case body == loose && there-int64(r.height) > s.finder.climb:
@@ -560,7 +659,7 @@ func (s *search) enter(index int32, q, side, kind int, at point, parent int32, c
 		x++
 	}
 	if x != r.x || y != r.y {
-		t := &s.tiles[s.tileAt(x, y)]
+		t := s.tile(x, y)
 		// Only a body that is partly on high ground can get onto such ground.
 		if t.solid || kind == settled && int64(t.height)-int64(r.height) > s.finder.climb {
 			return
@@ -649,10 +748,13 @@ func (s *search) approach(at point, node int32) {
 	}
 }
 
-// closer returns the place that approach gets to. It appends where it came
-// through to trail, if that is not nil.
+// closer returns the place that approach gets to, at most two tiles away. It
+// appends where it came through to trail, if that is not nil.
 func (s *search) closer(at point, trail *[]place) point {
-	for at != s.to {
+	for range 2 * unit / probeUnits {
+		if at == s.to {
+			break
+		}
 		dx, dy := direction(s.to.x-at.x, s.to.y-at.y)
 		next := s.step(s.finder.probe, at, dx, dy)
 		// Creeping along a wall gains next to nothing.

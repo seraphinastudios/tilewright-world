@@ -99,7 +99,9 @@ const (
 	// Reached: the path leads to the goal.
 	Reached Outcome = iota + 1
 	// Nearest: there is no way to the goal, or no body can be there. The
-	// path leads to the nearest place that can be reached.
+	// path leads to the nearest place that can be reached. Also if the steps
+	// of the body would carry it past the goal and down a ledge: then the
+	// path ends within a step of the goal.
 	Nearest
 	// Limited: the search met its limit before it found the goal. The path
 	// leads to the nearest place found until then, and the goal may or may
@@ -167,7 +169,13 @@ func (f *Finder) Find(ctx context.Context, ground walk.Ground, query Query, scra
 	s.begin(ctx, f, ground, query)
 	path, err := s.find()
 	s.end()
-	return path, err
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		return Path{}, err
+	}
+	return path, nil
 }
 
 // Reach is how near a body comes to each point of a path, in units: half a

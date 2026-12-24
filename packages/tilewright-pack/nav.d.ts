@@ -50,7 +50,9 @@ export interface Path {
    *
    * - `"reached"`: to the goal.
    * - `"nearest"`: there is no way to the goal, or no body can be there. The
-   *   path leads to the nearest place that can be reached.
+   *   path leads to the nearest place that can be reached. Also if the steps
+   *   of the body would carry it past the goal and down a ledge: then the path
+   *   ends within a step of the goal.
    * - `"limited"`: the search met its limit before it found the goal. The path
    *   leads to the nearest place found until then, and the goal may or may not
    *   be within reach.

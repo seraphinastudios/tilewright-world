@@ -60,6 +60,11 @@ const REACHED = "reached";
 const NEAREST = "nearest";
 const LIMITED = "limited";
 
+// What land returns.
+const NOWHERE = 0;
+const BESIDE = 1;
+const LANDED = 2;
+
 const WAYS = [
   [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1],
   [2, 1], [1, 2], [-1, 2], [-2, 1], [-2, -1], [-1, -2], [1, -2], [2, -1],
@@ -184,15 +189,18 @@ class Search {
   }
 
   search() {
-    this.standable = this.free(this.to.x, this.to.y);
     this.target = this.to;
     this.direct = true;
+    this.standable = this.free(this.to.x, this.to.y);
     if (this.standable) {
-      if (this.within(this.from, this.to)) return { outcome: REACHED, points: [], work: 0 };
+      if (this.within(this.from, this.to) && this.isAt(this.from, this.to)) return { outcome: REACHED, points: [], work: 0 };
       if (this.straightAhead()) return this.answer(REACHED);
       if (this.walked >= this.budget) return this.cut(1);
-    } else {
-      this.target = this.besideGoal();
+    }
+    this.foot = this.to;
+    if (!this.settled(this.to.x, this.to.y)) {
+      if (this.standable) this.foot = this.besideGoal();
+      else this.target = this.besideGoal();
     }
     for (;;) {
       let outcome = this.run();
@@ -210,9 +218,14 @@ class Search {
       const raw = this.path;
       this.straighten();
       let stuck = this.follow(this.path);
-      if (stuck >= 0 && this.walked < this.budget) {
+      if (stuck >= 0 && !this.missed && this.walked < this.budget) {
         this.path = raw;
         stuck = this.follow(this.path);
+      }
+      if (stuck >= 0 && this.missed && this.walked < this.budget) {
+        const where = this.land();
+        if (where !== NOWHERE) stuck = -1;
+        if (where === BESIDE && outcome === REACHED) outcome = NEAREST;
       }
       if (stuck < 0) return this.answer(outcome);
       if (this.walked >= this.budget) return this.cut(stuck);
@@ -235,6 +248,34 @@ class Search {
     return this.answer(LIMITED);
   }
 
+  land() {
+    const last = this.path[this.path.length - 1];
+    const end = { x: last.x, y: last.y };
+    const { reach } = this.finder;
+    let best = end;
+    let bestSquare = Infinity;
+    for (const away of [Math.floor(reach / 2), reach]) {
+      for (const [dx, dy] of WAYS.slice(0, 8)) {
+        const by = dx !== 0 && dy !== 0 ? Math.floor((away * 3) / 4) : away;
+        const to = { x: end.x + dx * by, y: end.y + dy * by };
+        if (!this.settled(to.x, to.y) || !this.canWalk(to, end)) continue;
+        last.x = to.x;
+        last.y = to.y;
+        if (this.follow(this.path) < 0 && this.isAt(this.halt, end)) {
+          if (this.within(this.halt, end)) return LANDED;
+          const square = squareBetween(this.halt, end);
+          if (square < bestSquare) {
+            best = to;
+            bestSquare = square;
+          }
+        }
+      }
+    }
+    last.x = best.x;
+    last.y = best.y;
+    return best === end ? NOWHERE : BESIDE;
+  }
+
   answer(outcome) {
     const points = this.path.slice(1).map(({ x, y }) => ({
       x: this.lowX + x,
@@ -246,6 +287,18 @@ class Search {
 
   within(a, b) {
     return squareBetween(a, b) <= this.finder.reach * this.finder.reach;
+  }
+
+  level(a, b) {
+    const { height } = this.tiles[this.tileAt(b.x >> 10, b.y >> 10)];
+    const rise = height - this.tiles[this.tileAt(a.x >> 10, a.y >> 10)].height;
+    return Math.abs(rise) <= this.finder.climb;
+  }
+
+  isAt(at, end) {
+    const { height } = this.tiles[this.tileAt(end.x >> 10, end.y >> 10)];
+    const below = height - this.tiles[this.tileAt(at.x >> 10, at.y >> 10)].height;
+    return below <= this.finder.climb && this.canWalk(at, end);
   }
 
   step(walker, at, dx, dy) {
@@ -280,7 +333,7 @@ class Search {
     this.tiles.push({
       x,
       y,
-      height,
+      height: height + 0, // not -0
       solid: Boolean(solid),
       radius: Math.min(Math.max(radius, 0), MAX_THING_UNITS),
       extra,
@@ -388,6 +441,11 @@ class Search {
       if (dx * dx + dy * dy < c.keep * c.keep) return false;
     }
     return true;
+  }
+
+  settled(x, y) {
+    if (!this.free(x, y)) return false;
+    return this.clearOf(this.rooms[this.roomAt(x >> 10, y >> 10)].high, x & (UNIT - 1), y & (UNIT - 1));
   }
 
   // The quarters of a room, each with its settled and its loose openings.
@@ -514,6 +572,8 @@ class Search {
   // The search: search.go.
 
   straightAhead() {
+    const { from, to } = this;
+    if (Math.abs((to.x >> 10) - (from.x >> 10)) + Math.abs((to.y >> 10) - (from.y >> 10)) > this.limit) return false;
     const { cost, clear } = this.trace(this.from, this.to);
     if (!clear || (this.extra !== undefined && cost > lengthBetween(this.from, this.to) * 100 + 100)) return false;
     this.path = [
@@ -525,6 +585,7 @@ class Search {
 
   besideGoal() {
     const grain = 128;
+    const foot = this.free(this.to.x, this.to.y);
     let best = this.to;
     let bestSquare = Infinity;
     for (let ring = 1; ring <= (2 * UNIT) / grain && ring * grain * ring * grain < bestSquare; ring++) {
@@ -533,7 +594,7 @@ class Search {
         for (let x = -ring; x <= ring; x += gap) {
           const p = { x: this.to.x + x * grain, y: this.to.y + y * grain };
           const square = squareBetween(p, this.to);
-          if (square < bestSquare && this.free(p.x, p.y)) {
+          if (square < bestSquare && this.settled(p.x, p.y) && (!foot || this.level(p, this.to))) {
             best = p;
             bestSquare = square;
           }
@@ -633,6 +694,12 @@ class Search {
     const goalX = target.x >> 10;
     const goalY = target.y >> 10;
     const goalQuarter = quarterOf(target);
+    const { foot } = this;
+    const footX = foot.x >> 10;
+    const footY = foot.y >> 10;
+    const footQuarter = quarterOf(foot);
+    const before = this.looked;
+    let enough = Infinity;
     const popped = { cost: 0, id: 0 };
     while (this.queued > 0) {
       this.pop(popped);
@@ -643,10 +710,14 @@ class Search {
       }
       if (this.state[id] !== SEEN || this.cost[id] !== cost) continue;
       if (this.looked >= this.limit) return LIMITED;
+      if (this.looked >= enough) return NEAREST;
       this.looked++;
       this.state[id] = DONE;
       const rest = id % PER_ROOM;
       const r = this.rooms[(id - rest) / PER_ROOM];
+      if (foot !== this.to && enough === Infinity && r.x === footX && r.y === footY && Math.floor(rest / PER_QUARTER) === footQuarter) {
+        enough = this.looked + (this.looked - before) + 256;
+      }
       if (offered && r.x === goalX && r.y === goalY && Math.floor(rest / PER_QUARTER) === goalQuarter) {
         const at = { x: this.nodeX[id], y: this.nodeY[id] };
         if (this.canWalk(at, target)) this.offerGoal(id, cost + lengthBetween(at, target) * (100 + r.extra));
@@ -851,7 +922,8 @@ class Search {
   }
 
   closer(at, trail) {
-    while (at.x !== this.to.x || at.y !== this.to.y) {
+    for (let i = 0; i < (2 * UNIT) / PROBE_UNITS; i++) {
+      if (at.x === this.to.x && at.y === this.to.y) break;
       const way = direction(this.to.x - at.x, this.to.y - at.y);
       const next = this.step(this.finder.probe, at, way.x, way.y);
       if (squareBetween(next, this.to) >= squareBetween(at, this.to) || squareBetween(next, at) < CREEP * CREEP) break;
@@ -1121,6 +1193,7 @@ class Search {
 
   follow(path) {
     let at = this.from;
+    this.missed = false;
     for (let next = 1; next < path.length; next++) {
       const to = path[next];
       let best = Infinity;
@@ -1141,6 +1214,12 @@ class Search {
         const way = direction(to.x - at.x, to.y - at.y);
         at = this.step(this.finder.walker, at, way.x, way.y);
       }
+    }
+    this.halt = at;
+    const last = path.length - 1;
+    if (!this.isAt(at, path[last])) {
+      this.missed = true;
+      return last;
     }
     return -1;
   }

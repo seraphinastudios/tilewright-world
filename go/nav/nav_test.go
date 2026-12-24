@@ -152,7 +152,8 @@ func TestFindsAndWalksEveryWay(t *testing.T) {
 						}
 						switch path.Outcome {
 						case Reached:
-							if between(end, to) > float64(f.Reach()) || path.Points != nil && !same(path.Points[len(path.Points)-1], to) {
+							if between(end, to) > float64(f.Reach()) ||
+								int64(g.WalkTile(to.Tile().X, to.Tile().Y).Height)-int64(end.Z) > int64(body.MaxClimb) {
 								t.Fatalf("seed %d: the way to %v ends at %v", seed, to, end)
 							}
 						case Nearest:
@@ -187,8 +188,6 @@ func TestFindsAndWalksEveryWay(t *testing.T) {
 		}
 	}
 }
-
-func same(a, b walk.Position) bool { return a.X == b.X && a.Y == b.Y }
 
 // standable says whether a body keeps clear of everything, worked out apart
 // from the search.
@@ -355,6 +354,23 @@ func TestCancelled(t *testing.T) {
 // On endless ground with a goal out of reach, only the limit ends a search.
 func TestTheLimitBoundsWorkAndMemory(t *testing.T) {
 	f, _ := newFinder(t, person)
+	// As far away as a goal may be, with a tree so that the way is not straight.
+	for _, limit := range []int{1, 100, 1000} {
+		asked := 0
+		g := groundFunc(func(x, y int64) walk.Tile {
+			asked++
+			if x == 2 && y == 2 {
+				return walk.Tile{Radius: 300}
+			}
+			return walk.Tile{}
+		})
+		path, err := f.Find(context.Background(), g, Query{
+			From: walk.Position{X: 512, Y: 512}, To: walk.Position{X: 1 << 20, Y: 1 << 20}, Limit: limit,
+		}, nil)
+		if err != nil || path.Outcome != Limited || path.Work > limit || asked > 200+2*limit {
+			t.Errorf("limit %d: %v, %v, asked for %d tiles", limit, path, err, asked)
+		}
+	}
 	for _, limit := range []int{1, 10, 1000, 20000} {
 		asked := 0
 		g := groundFunc(func(x, y int64) walk.Tile {
@@ -369,6 +385,79 @@ func TestTheLimitBoundsWorkAndMemory(t *testing.T) {
 		if asked > 200+2*limit || len(scratch.search.rooms) > 50+limit {
 			t.Errorf("limit %d: asked for %d tiles and made %d rooms", limit, asked, len(scratch.search.rooms))
 		}
+	}
+}
+
+// Steps are equally long, so a body can walk past a goal at the edge of a
+// ledge. It must not go down there.
+func TestStaysOnTheLedge(t *testing.T) {
+	g := groundFunc(func(x, y int64) walk.Tile {
+		if x >= 4 {
+			return walk.Tile{Height: 20}
+		}
+		return walk.Tile{}
+	})
+	for _, speed := range []float64{0.2, 0.34, 0.7, 1} {
+		body := person
+		body.Speed = speed
+		f, w := newFinder(t, body)
+		reached, all := 0, 0
+		for d := int64(0); d < 200; d += 8 {
+			for x := int64(6000); x < 6400; x += 32 {
+				from, to := walk.Position{X: x, Y: 512}, walk.Position{X: 4096 + d, Y: 512}
+				path, err := f.Find(context.Background(), g, Query{From: from, To: to}, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				end, _ := walkPath(t, f, w, g, from, path)
+				if end.Z != 20 || path.Outcome == Limited || between(end, to) > 2*float64(f.Reach()) {
+					t.Fatalf("speed %v, from %v to %v: %v, ends at %v", speed, from, to, path, end)
+				}
+				all++
+				if path.Outcome == Reached {
+					reached++
+				}
+			}
+		}
+		// The others end beside the goal, as checked above.
+		if reached*5 < all*2 {
+			t.Errorf("speed %v: only %d of %d goals reached", speed, reached, all)
+		}
+	}
+}
+
+// Near is not there: a goal within half a step can be up on a cliff.
+func TestAGoalUpACliffIsNotReachedFromItsFoot(t *testing.T) {
+	body := person
+	body.Speed = 1
+	f, w := newFinder(t, body)
+	g := groundFunc(func(x, y int64) walk.Tile {
+		return walk.Tile{Height: int32(min(max(x-4, 0), 1) * 1000), Solid: x < 0 || y < 0 || x > 9 || y > 4}
+	})
+	for _, x := range []int64{1024, 3000, 4720} {
+		from := walk.Position{X: x, Y: 512}
+		path, err := f.Find(context.Background(), g, Query{From: from, To: walk.Position{X: 5220, Y: 512}}, nil)
+		if end, _ := walkPath(t, f, w, g, from, path); err != nil || path.Outcome != Nearest || end.Z != 0 {
+			t.Errorf("from %v: %v, %v, ends at %v", from, path, err, end)
+		}
+	}
+}
+
+// Only who jumps down can stand right at the foot of a cliff. That is no reason
+// to look everywhere for a way up.
+func TestAGoalAtTheFootOfACliff(t *testing.T) {
+	f, _ := newFinder(t, person)
+	g := groundFunc(func(x, y int64) walk.Tile {
+		return walk.Tile{Height: int32(min(max(x-9, 0), 1) * 1000)}
+	})
+	to := walk.Position{X: 10*1024 - 100, Y: 5000}
+	path, err := f.Find(context.Background(), g, Query{From: walk.Position{X: 500, Y: 500}, To: to}, nil)
+	if err != nil || path.Outcome != Nearest || path.Work > 500 || between(path.Points[len(path.Points)-1], to) > 300 {
+		t.Errorf("from below: %v, %v", path, err)
+	}
+	path, err = f.Find(context.Background(), g, Query{From: walk.Position{X: 14000, Y: 500}, To: to}, nil)
+	if err != nil || path.Outcome != Reached {
+		t.Errorf("from above: %v, %v", path, err)
 	}
 }
 
