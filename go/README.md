@@ -100,6 +100,12 @@ in [PACK.md](../docs/spec/PACK.md) section 4 and are the ones the Rust
 reader reports. An error from a canceled or expired context is the
 context's own error.
 
+## Walking
+
+The package `walk` of this module moves round bodies over tiles, with the same
+results to the last bit as the browser package's `walk` module. It needs no
+pack: the game says what blocks. See [WALKING.md](../docs/WALKING.md).
+
 ## Untrusted packs
 
 The reader follows section 3 of PACK.md, as the Rust reader does:
