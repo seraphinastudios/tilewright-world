@@ -15,7 +15,9 @@
 //   - Where the line meets only the edge or the corner between tiles, it may
 //     pass through any of the tiles that touch there. It touches the corner
 //     of one opaque tile without being interrupted, but does not slip
-//     through between two that meet at a corner.
+//     through between two that meet at a corner. A point that lies exactly
+//     on an edge or corner is seen from every tile that touches it there:
+//     the line only has to reach it.
 //   - Between two layers the line rises evenly, and changes layer halfway
 //     between one and the next: with one layer of difference in the middle
 //     of the line, with two after a quarter and three quarters. Where it
@@ -55,7 +57,7 @@ type Point struct {
 }
 
 // Center is the middle of a tile. The tile must be one a plane can have
-// (within ±2^53).
+// (within ±(2^53-1)).
 func Center(layer int32, x, y int64) Point {
 	return Point{Layer: layer, X: x*Unit + Unit/2, Y: y*Unit + Unit/2}
 }

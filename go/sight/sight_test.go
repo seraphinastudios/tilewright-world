@@ -96,6 +96,18 @@ func TestClear(t *testing.T) {
 		{"up exactly at an edge, over a wall", drawn([]string{"..#."}, []string{"   ."}), at(0, 0.5, 0.5), at(1, 3.5, 0.5), true},
 		{"up exactly at an edge, after passing under ground", drawn([]string{"...."}, []string{" . ."}), at(0, 0.5, 0.5), at(1, 3.5, 0.5), true},
 
+		{"up to a corner between two walls", drawn([]string{".#", "#."}), at(0, 0.5, 0.5), at(0, 1, 1), true},
+		{"a hair past that corner", drawn([]string{".#", "#."}), at(0, 0.5, 0.5), sight.Point{X: 1025, Y: 1025}, false},
+		{"straight up on a corner, no hole", drawn([]string{"..", ".."}, []string{"..", ".."}), at(0, 1, 1), at(1, 1, 1), false},
+		{"straight up on a corner, hole at one side", drawn([]string{"..", ".."}, []string{" .", ".."}), at(0, 1, 1), at(1, 1, 1), true},
+		{"straight up on a corner, hole at the other", drawn([]string{"..", ".."}, []string{". ", ".."}), at(0, 1, 1), at(1, 1, 1), true},
+		{"straight up on a corner, through two different holes", drawn([]string{"..", ".."}, []string{" .", ".."}, []string{". ", ".."}),
+			at(0, 1, 1), at(2, 1, 1), true},
+		{"straight up on a corner, no way between the holes", drawn([]string{"..", ".."}, []string{" #", "##"}, []string{". ", ".."}),
+			at(0, 1, 1), at(2, 1, 1), false},
+		{"straight up on a corner, wall above the hole", drawn([]string{"..", ".."}, []string{"  ", "  "}, []string{"##", "#."}),
+			at(0, 1, 1), at(2, 1, 1), false},
+
 		{"negative tiles", drawn(flat), at(-3, -7.5, -2.5), at(-3, 3.5, -9.5), true},
 		{"as far as allowed", drawn(flat), at(9, 0.5, 0.5), at(9, 0.5+sight.MaxTiles, 0.5), true},
 		{"further than allowed", drawn(flat), at(9, 0.5, 0.5), at(9, 1.5+sight.MaxTiles, 0.5), false},
