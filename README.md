@@ -40,13 +40,14 @@ All are drafts until format 1.0 is frozen.
 | `tilewright-cli` | The `tilewright` command |
 | `tilewright-pack-wasm` | The pack reader for WebAssembly, behind the browser package |
 
-## Go pack reader
+## Go module
 
 [`go/`](go/README.md) is a pure-Go module,
 `github.com/seraphinastudios/tilewright-world/go`, whose package `twpack`
-reads and verifies packs for Go servers and tools. Its versions are tags of
-the form `go/vX.Y.Z`. It and the Rust reader run the same conformance
-fixtures, [`fixtures/packs`](fixtures/packs/README.md).
+reads and verifies packs for Go servers and tools, and whose package
+`sight` says whether one point of a world can be seen from another. Its
+versions are tags of the form `go/vX.Y.Z`. `twpack` and the Rust reader run
+the same conformance fixtures, [`fixtures/packs`](fixtures/packs/README.md).
 
 ## Browser pack reader
 
