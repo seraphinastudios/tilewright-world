@@ -38,6 +38,30 @@ try {
 }
 ```
 
+## Pieces
+
+`@seraphinastudios/tilewright-pack/piece` is a separate module of plain
+JavaScript, which loads no WebAssembly. It reads pieces, the part of a chunk
+that a server sends to players ([PIECE.md](../../docs/spec/PIECE.md)), and
+refuses data that is not valid.
+
+```js
+import { decodePiece, pieceName } from "@seraphinastudios/tilewright-pack/piece";
+
+const response = await fetch(`/pieces/${name}`);
+const data = new Uint8Array(await response.arrayBuffer());
+if ((await pieceName(data)) !== name) throw new Error("not the piece asked for");
+const piece = decodePiece(data);
+for (const { tile, look, z } of piece.things) {
+  const x = tile % piece.chunkSize;
+  const y = Math.floor(tile / piece.chunkSize);
+  console.log(x, y, z, piece.looks[look].body, piece.looks[look].fields.get("image"));
+}
+```
+
+[`examples/piece`](../../examples/piece/index.html) is a test page that draws a
+piece in plain shapes.
+
 ## Loading the module
 
 `initialize()` loads the WebAssembly module once and returns a promise.
