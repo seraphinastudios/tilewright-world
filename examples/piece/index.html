@@ -137,7 +137,9 @@
     summary = `${data.length} bytes, read in ${time.toFixed(1)} ms\n${piece.looks.length} looks, ${piece.things.length} things, ${piece.zones.length} zones`;
     about.textContent = summary;
     render();
-    pieceName(data).then((name) => {
+    const shown = piece;
+    pieceName(data).catch(() => "The name needs https or localhost.").then((name) => {
+      if (piece !== shown) return;
       summary = `${name}\n${summary}`;
       about.textContent = summary;
     });
@@ -150,6 +152,7 @@
     const down = (((event.clientY - box.top) * canvas.height) / box.height - TOP) / (halfWidth / 2);
     const [x, y] = [Math.floor((down + across) / 2), Math.floor((down - across) / 2)];
     const size = piece.chunkSize;
+    about.textContent = summary;
     if (x < 0 || y < 0 || x >= size || y >= size) return;
     const tile = y * size + x;
     const looks = piece.ground.filter((grid) => grid[tile]).map((grid) => piece.looks[grid[tile] - 1]);
@@ -157,20 +160,32 @@
     about.textContent = `${summary}\n\ntile ${x}, ${y}, height ${piece.heights[tile]}\n${looks.map(describe).join("\n")}`;
   });
 
+  canvas.addEventListener("pointerleave", () => {
+    about.textContent = summary;
+  });
   roofs.addEventListener("change", render);
+  // ?piece=PATH draws a piece that the same server has.
+  const path = new URLSearchParams(location.search).get("piece");
+  let own = path !== null;
   document.querySelector("#file").addEventListener("change", async (event) => {
     const [file] = event.target.files;
-    if (file) show(new Uint8Array(await file.arrayBuffer()));
+    if (!file) return;
+    own = true;
+    examples.selectedIndex = -1;
+    show(new Uint8Array(await file.arrayBuffer()));
   });
+  if (path !== null) {
+    const response = await fetch(path);
+    if (response.ok) show(new Uint8Array(await response.arrayBuffer()));
+    else about.textContent = `${path}: ${response.status} ${response.statusText}`;
+  }
 
   const { valid } = await (await fetch("../../fixtures/pieces/conformance.json")).json();
   const made = valid.filter(({ piece: { chunkSize } }) => chunkSize > 1);
   examples.append(...made.map(({ what }) => new Option(what)));
   const showExample = () => show(Uint8Array.from(atob(made[examples.selectedIndex].data), (letter) => letter.charCodeAt(0)));
   examples.addEventListener("change", showExample);
-  // ?piece=PATH draws a piece that the same server has.
-  const path = new URLSearchParams(location.search).get("piece");
-  if (path) show(new Uint8Array(await (await fetch(path)).arrayBuffer()));
+  if (own) examples.selectedIndex = -1;
   else showExample();
 </script>
 </html>
