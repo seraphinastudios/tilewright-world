@@ -95,6 +95,10 @@ cargo run --locked --quiet --package tilewright-cli -- validate "${first}/source
 apply "${first}/undo.jsonc" "${first}/source" "${first}/redo.jsonc"
 diff -r fixtures/basic "${first}/source"
 
+# The piece fixtures are what their generator and the compiler write
+# (fixtures/pieces/README.md).
+fixtures/pieces/update.sh --check
+
 # The Go pack reader, whose tests run the shared fixtures in fixtures/packs.
 if ! command -v go >/dev/null 2>&1; then
   echo "tools/validate.sh: go is not on PATH; install the Go toolchain go/go.mod names" >&2

@@ -18,6 +18,8 @@
 - `fixtures/packs` is generated: when compiler output changes, regenerate
   it as its README says, and keep the Rust and Go readers' error codes
   equal to the manifest's.
+- `fixtures/pieces` is generated too: see its README. An ordinary piece must
+  never show that a hidden room exists (`docs/spec/PIECE.md`).
 - The five public crates share the workspace crate version. Bump it only on
   purpose, to the next patch or minor version: the release that first
   carries a crate version publishes the five crates to crates.io at it

@@ -20,6 +20,8 @@ game-specific code.
   objects, terrain transitions, and the strict JSONC dialect.
 - [Content pack](docs/spec/PACK.md): the SQLite pack and the binary chunk
   encoding.
+- [Pieces](docs/spec/PIECE.md): what of a chunk may be sent to players, the
+  rules a game cuts its pack by, and how hidden rooms are found.
 - [ID diff](docs/spec/DIFF.md): the ID kinds, rename and allowlist rules,
   and the JSON report of `tilewright diff`.
 - [Transactions](docs/spec/TRANSACTIONS.md): reviewable edits addressed by
@@ -47,6 +49,9 @@ All are drafts until format 1.0 is frozen.
 reads and verifies packs for Go servers and tools. Its versions are tags of
 the form `go/vX.Y.Z`. It and the Rust reader run the same conformance
 fixtures, [`fixtures/packs`](fixtures/packs/README.md).
+
+Its package `twpiece`, and the command `twpieces`, cut a pack into
+[pieces](docs/spec/PIECE.md) for players' browsers by rules the game supplies.
 
 ## Browser pack reader
 

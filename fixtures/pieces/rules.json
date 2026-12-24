@@ -1,0 +1,24 @@
+{
+  "format": "tilewright.piece-rules/1",
+  "inherits": "base",
+  "kind": "kind",
+  "layer_field": "layer",
+  "defaults": {"solid": false, "opaque": false, "unseen": false, "covers": false},
+  "starts": [{"plane": "town", "layer": 0, "x": 0, "y": 0}],
+  "show": [
+    {"when": {"kind": "door"}, "tag": "door", "fields": ["face", "light.strength"]},
+    {"when": {"kind": ["ground", "wall", "scenery", "exit"], "unseen": false},
+     "fields": ["face", "frames", "seconds", "light.strength", "light.color", "sway.degrees", "sway.seconds"]}
+  ],
+  "bodies": [
+    {"when": {"medium": "water"}, "is": "square"},
+    {"when": {"kind": ["wall", "door"], "covers": false}, "is": "square"},
+    {"when": {"solid": true}, "is": "round"}
+  ],
+  "opaque": [{"opaque": true}],
+  "doors": [{"kind": "door"}],
+  "passages": [{"kind": "wall", "solid": false, "covers": false}],
+  "hidden_exits": [{"unseen": true}],
+  "roofs": [{"covers": true}],
+  "zones": {"fields": ["daylight"], "open_sky": [{"sky": true}]}
+}
