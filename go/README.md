@@ -1,11 +1,12 @@
-# Tilewright pack reader for Go
+# Tilewright world for Go
 
 `github.com/seraphinastudios/tilewright-world/go` is a small MIT Go module
-that reads Tilewright content packs ([PACK.md](../docs/spec/PACK.md)). Its
-package `twpack` opens a pack, reads its metadata, rows and chunks, and
-verifies all of it. It is pure Go, with no cgo: SQLite comes from
-`modernc.org/sqlite` and zstd from `github.com/klauspost/compress/zstd`. It
-reads packs; the Rust crates compile them.
+that reads Tilewright content packs ([PACK.md](../docs/spec/PACK.md)) and
+helps servers run the worlds in them. Its package `twpack` opens a pack,
+reads its metadata, rows and chunks, and verifies all of it; the Rust crates
+compile packs. Package `sight` checks lines of sight. The module is pure Go,
+with no cgo: SQLite comes from `modernc.org/sqlite` and zstd from
+`github.com/klauspost/compress/zstd`.
 
 ```go
 import (
@@ -113,6 +114,16 @@ Errors are `*twpack.Error` values with a stable `Code`, such as
 in [PACK.md](../docs/spec/PACK.md) section 4 and are the ones the Rust
 reader reports. An error from a canceled or expired context is the
 context's own error.
+
+## Line of sight
+
+Package `sight` says whether one point of a tile world can be seen from
+another. `sight.Clear(grid, a, b)` follows the straight line between two
+points, which may lie anywhere in their tiles and on different layers, and
+asks the game's `Grid` which tiles are opaque and which have ground. The
+answer is the same in both directions and on every processor. The package
+documentation holds the exact rule, corners included. The caller checks the
+range of sight first; a line may be up to 1024 tiles and 1024 layers long.
 
 ## Untrusted packs
 
