@@ -300,9 +300,6 @@ type room struct {
 	tiles []place
 	// open: one of them can be seen from an ordinary place.
 	open bool
-	// passages are the tiles of passages that border on it, and those
-	// that go on from them.
-	passages []place
 	// chunks are those that hold a tile of the room's pieces.
 	chunks map[*chunk]bool
 }
@@ -340,9 +337,6 @@ func (g *grid) eachRoom(visit func(room) error) error {
 				}
 				c.room[tile] = rooms + 1
 				r.chunks[c] = true
-				if c.flags[tile]&hasPassage != 0 {
-					r.passages = append(r.passages, c.key.place(tile))
-				}
 				return true
 			}
 			var found []place
@@ -386,14 +380,6 @@ func (g *grid) eachRoom(visit func(room) error) error {
 					c.region[tile] = regionOutside
 				}
 				continue
-			}
-			// A passage may be several tiles thick.
-			for next := 0; next < len(r.passages); next++ {
-				for _, by := range around {
-					if c, tile := g.at(r.passages[next].moved(by)); c != nil && c.flags[tile]&hasPassage != 0 {
-						hold(c, tile)
-					}
-				}
 			}
 			rooms++
 			if err := visit(r); err != nil {

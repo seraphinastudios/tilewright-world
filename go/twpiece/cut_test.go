@@ -278,6 +278,21 @@ func TestUnsentExitIsHidden(t *testing.T) {
 	}
 }
 
+// With every wall a passage, those in rock are in no piece.
+func TestGaps(t *testing.T) {
+	w, err := cut(t, "secrets", parse(t, changed(t, `"passages": [`, `"passages": [{"kind": "wall", "covers": false}, `)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rock := twpiece.Tile{Plane: "town", Layer: -1, X: 0, Y: 0}
+	if !slices.Contains(w.Report.Gaps, rock) {
+		t.Error("a passage in no piece is not reported")
+	}
+	if got := mustCut(t, "secrets").Report.Gaps; got != nil {
+		t.Errorf("gaps %v in the world as it is", got)
+	}
+}
+
 func TestUnlistedKindStaysOut(t *testing.T) {
 	w, err := cut(t, "secrets", parse(t, changed(t, `"scenery", `, ``)))
 	if err != nil {

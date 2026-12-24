@@ -163,9 +163,6 @@ S.#..
 +++aa
 ++-aa
 aaaaa`},
-		{name: "a thick passage", open: []bool{false}, in: []string{`
-S%%%.`}, want: `
-++--a`},
 		{name: "between two trees", in: []string{`
 S.o..
 ..o..
@@ -277,22 +274,6 @@ func TestSharedWall(t *testing.T) {
 			if got := [2]bool{c.sent[tile], c.room[tile] == 1}; got != want {
 				t.Errorf("tile %d is held by the ordinary piece and the room's: %v, want %v", x, got, want)
 			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// Every tile of a thick passage is in some piece, so that a player sees what
-// they walk through.
-func TestThickPassage(t *testing.T) {
-	g, starts := drawnGrid(t, false, "S%%%.")
-	g.ordinary(starts)
-	if err := g.eachRoom(func(r room) error {
-		c, _ := g.at(place{})
-		if got := c.room[:5]; !slices.Equal(got, []uint32{0, 1, 1, 1, 1}) {
-			t.Errorf("the room holds %v", got)
 		}
 		return nil
 	}); err != nil {

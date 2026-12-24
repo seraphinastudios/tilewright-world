@@ -6,7 +6,7 @@
 usage: generate.py DIRECTORY [--plain]
 
 With --plain, the world has no secrets: every passage is an ordinary wall,
-and there is nothing behind it. Its ordinary pieces must be the same bytes as
+and there is nothing behind it but a roof. Its ordinary pieces must be the same bytes as
 those of the world with secrets, or an ordinary piece would tell the two
 apart. README.md describes the world.
 """

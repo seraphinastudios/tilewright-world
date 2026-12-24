@@ -57,7 +57,8 @@ type Report struct {
 	// Kinds counts the objects by the value of the rules' Kind field.
 	Kinds map[string]Count
 	// UnusedFields are fields the rules name but nothing in the pack has,
-	// those of zones as "zone FIELD". They are probably misspelled.
+	// those of zones as "zone FIELD". They are probably misspelled,
+	// which can publish a secret: a server should not start with any.
 	UnusedFields []string
 	// Telltales are passages in ordinary pieces on a tile like no other: the
 	// pieces hold no wall with the same ground, zone and things. A player
@@ -66,6 +67,9 @@ type Report struct {
 	// BlockedExits are visible exits on a tile that nobody can stand on, or
 	// that lead to one. Cut does not follow them.
 	BlockedExits []Tile
+	// Gaps are tiles of passages that are in no piece, because the passage is
+	// more than two tiles thick. Who walks through does not see them.
+	Gaps []Tile
 	// Holes are tiles in zones with a sky that are left out only because of
 	// something above them that is left out too. A player sees nothing there.
 	Holes []Tile
@@ -929,6 +933,9 @@ func (c *cutter) finish() {
 				r.LeftOut++
 			}
 			p := chunk.key.place(tile)
+			if f&hasPassage != 0 && !chunk.sent[tile] && chunk.room[tile] == 0 {
+				r.Gaps = append(r.Gaps, c.tile(p))
+			}
 			links := c.grid.links[p]
 			if len(links) > 0 && (!f.walkable() || slices.ContainsFunc(links, func(to place) bool { return !c.grid.flags(to).walkable() })) {
 				r.BlockedExits = append(r.BlockedExits, c.tile(p))

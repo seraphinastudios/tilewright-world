@@ -170,8 +170,7 @@ something is there. Solid rock that nobody sees is left out for the same reason.
 
 The rest of what people can stand on are the hidden rooms. A room is what
 hangs together by walking, by exits in either direction, or by sight. It has
-pieces of its own, with its tiles, what is seen from them, and all of a thick
-passage that leads there. Where one of
+pieces of its own, with its tiles and what is seen from them. Where one of
 them and an ordinary piece of the same chunk both hold a tile, they hold the
 same things, except that the ordinary one may hold only its roof: **the room's
 tile replaces the ordinary one**.
@@ -192,13 +191,17 @@ have the same ordinary pieces, byte for byte. The fixtures check this.
 The content can still give a room away. Cutting reports what it can:
 
 - A passage on a tile like that of no ordinary wall.
-- A place below the open sky that is left out because a hidden room above
-  covers it. It looks like a hole.
+- A place below the open sky that is left out because something above that is
+  left out too covers it, such as a hidden room. It looks like a hole.
 - A room that can be seen from an ordinary place.
+
+It also reports passages more than two tiles thick, whose middle is in no
+piece.
 
 It does not notice these:
 
 - A height or zone of a hidden floor that differs from what is around it, below
   a roof on the same tiles.
+- A passage whose height differs from that of the walls beside it.
 - A wall inside a hidden room that closes a corner of an ordinary one.
 - Empty space between corridors, where a room would fit.

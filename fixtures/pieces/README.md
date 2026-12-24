@@ -8,7 +8,7 @@ it. No game's content is in it.
 | `generate.py` | Writes the world's source tree. The pictures in it are the maps |
 | `rules.json` | The piece rules |
 | `secrets.twpack` | The world: a street with a house, a cave below, and a vault |
-| `plain.twpack` | The same world with walls instead of passages and nothing behind them. Its ordinary pieces must be the same bytes |
+| `plain.twpack` | The same world with walls instead of passages, and nothing behind them but roofs. Its ordinary pieces must be the same bytes |
 | `conformance.json` | Pieces for every reader to run: `valid` ones with their names and contents, and `invalid` data, each breaking one rule of the format |
 
 The world has five hidden rooms: one behind a wall of the house, one behind a
