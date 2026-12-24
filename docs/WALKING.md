@@ -18,6 +18,9 @@ a game may move differently. The profile's movement limits
 ([FORMAT.md](spec/FORMAT.md) section 5.1) are for analysis tools; a game that
 uses both would normally give `max_step` as the highest climb.
 
+[PATHS.md](PATHS.md) describes the search for paths that a body can walk by this
+rule.
+
 ## Try it
 
 ```sh

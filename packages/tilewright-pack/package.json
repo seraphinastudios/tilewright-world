@@ -22,6 +22,10 @@
       "types": "./index.d.ts",
       "default": "./index.js"
     },
+    "./nav": {
+      "types": "./nav.d.ts",
+      "default": "./nav.js"
+    },
     "./piece": {
       "types": "./piece.d.ts",
       "default": "./piece.js"
@@ -37,6 +41,8 @@
   "files": [
     "index.js",
     "index.d.ts",
+    "nav.js",
+    "nav.d.ts",
     "piece.js",
     "piece.d.ts",
     "walk.js",

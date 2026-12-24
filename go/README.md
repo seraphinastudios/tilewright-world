@@ -121,6 +121,12 @@ The package `walk` of this module moves round bodies over tiles, with the same
 results to the last bit as the browser package's `walk` module. It needs no
 pack: the game says what blocks. See [WALKING.md](../docs/WALKING.md).
 
+## Paths
+
+The package `nav` finds paths that such a body can walk, with a limit on the work
+and from any number of goroutines. The browser package's `nav` module gives the
+same paths. See [PATHS.md](../docs/PATHS.md).
+
 ## Line of sight
 
 Package `sight` says whether one point of a tile world can be seen from

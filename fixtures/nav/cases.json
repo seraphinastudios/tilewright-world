@@ -1,0 +1,211 @@
+{
+  "format": "tilewright.nav-cases/1",
+  "tiles": {
+    ".": {},
+    "#": { "solid": true },
+    "T": { "radius": 358 },
+    "O": { "radius": 512 },
+    "t": { "radius": 154 },
+    "1": { "height": 10 },
+    "2": { "height": 20 },
+    "3": { "height": 30 },
+    "~": { "extra": 400 },
+    "g": { "extra": 60 }
+  },
+  "bodies": {
+    "person": { "radius": 0.3, "speed": 0.34, "max_climb": 12 },
+    "tile_wide": { "radius": 0.5, "speed": 0.2, "max_climb": 12 },
+    "wide": { "radius": 0.9, "speed": 0.25, "max_climb": 12 },
+    "thin": { "radius": 0.0625, "speed": 0.34, "max_climb": 5 },
+    "fastest": { "radius": 0.45, "speed": 1, "max_climb": 0 },
+    "slowest": { "radius": 0.2, "speed": 0.015625, "max_climb": 12 }
+  },
+  "cases": [
+    {
+      "name": "nothing in the way", "outcome": "reached",
+      "body": "person", "from": [600, 700], "to": [5300, 2111],
+      "rows": ["......", "......", "......"]
+    },
+    {
+      "name": "already there", "outcome": "reached",
+      "body": "person", "from": [1536, 1536], "to": [1600, 1600],
+      "rows": ["...", "...", "..."]
+    },
+    {
+      "name": "round the corner of a wall", "outcome": "reached",
+      "body": "person", "from": [512, 3584], "to": [4608, 3584],
+      "rows": [".....", "..#..", "..#..", "..#.."]
+    },
+    {
+      "name": "through an opening of one tile", "outcome": "reached",
+      "body": "person", "from": [600, 512], "to": [4400, 512],
+      "rows": ["..#..", "..#..", "..#..", ".....", "..#.."]
+    },
+    {
+      "name": "exactly as wide as the passage", "outcome": "reached",
+      "body": "tile_wide", "from": [1536, 1536], "to": [1536, 6656],
+      "rows": ["####", "#..#", "##.#", "##.#", "##.#", "#..#", "#..#", "####"]
+    },
+    {
+      "name": "too wide for a passage that others take", "outcome": "nearest",
+      "body": "wide", "from": [1100, 2048], "to": [6100, 2048],
+      "rows": ["...#...", "...#...", ".......", "...#..."]
+    },
+    {
+      "name": "no way between two walls that meet at a corner", "outcome": "nearest",
+      "body": "thin", "from": [512, 512], "to": [2560, 2560],
+      "rows": ["..#", ".#.", "#.."]
+    },
+    {
+      "name": "round a tree that is straight ahead", "outcome": "reached",
+      "body": "person", "from": [512, 1536], "to": [4608, 1536],
+      "rows": [".....", "..T..", "....."]
+    },
+    {
+      "name": "between a tree and a wall", "outcome": "reached",
+      "body": "person", "from": [512, 512], "to": [512, 5632],
+      "rows": ["....", "....", "#T.#", "#T.#", "....", "...."]
+    },
+    {
+      "name": "no way between two trees, but round them", "outcome": "reached",
+      "body": "person", "from": [2560, 512], "to": [2560, 4608],
+      "rows": [".....", ".....", "TTTT.", ".....", "....."]
+    },
+    {
+      "name": "between two trees that stand diagonally", "outcome": "reached",
+      "body": "person", "from": [1536, 512], "to": [1536, 3584],
+      "rows": ["#..#", "#T.#", "#.T#", "#..#"]
+    },
+    {
+      "name": "a gap that is a little wider than the body", "outcome": "reached",
+      "body": "person", "from": [512, 512], "to": [512, 4608],
+      "rows": ["....", "....", "#tt#", "....", "...."]
+    },
+    {
+      "name": "down a ledge", "outcome": "reached",
+      "body": "person", "from": [512, 1536], "to": [4608, 1536],
+      "rows": ["22...", "22...", "22..."]
+    },
+    {
+      "name": "up a ledge there is only the way round, over a step", "outcome": "reached",
+      "body": "person", "from": [4608, 512], "to": [512, 512],
+      "rows": ["22...", "22...", "22...", "221.."]
+    },
+    {
+      "name": "no way up a ledge", "outcome": "nearest",
+      "body": "person", "from": [4608, 512], "to": [512, 512],
+      "rows": ["22...", "22..."]
+    },
+    {
+      "name": "a goal at the edge of a ledge, which a step more would leave", "outcome": "nearest",
+      "body": "person", "from": [6016, 1536], "to": [4096, 1536],
+      "rows": ["....222", "....222", "....222"]
+    },
+    {
+      "name": "within half a step of a goal up a cliff", "outcome": "nearest",
+      "body": "fastest", "from": [2500, 512], "to": [3533, 512],
+      "rows": ["...222", "...222"]
+    },
+    {
+      "name": "a goal at the foot of a cliff, close to a way up", "outcome": "reached",
+      "body": "person", "from": [512, 512], "to": [2972, 1536],
+      "rows": ["...222", "...222", "...222", "...1.."]
+    },
+    {
+      "name": "a very far goal and hardly any limit", "outcome": "limited", "limit": 3,
+      "body": "person", "from": [512, 512], "to": [1048576, 1048576],
+      "rows": ["....", ".T..", "...."]
+    },
+    {
+      "name": "from one high tile over the corner of a pit to the next", "outcome": "reached",
+      "body": "person", "from": [1536, 1536], "to": [2560, 2560],
+      "rows": ["####", "#2.#", "#.2#", "####"]
+    },
+    {
+      "name": "everything around is unknown", "outcome": "nearest",
+      "body": "person", "from": [1024, 1024], "to": [9000, 1024],
+      "rows": ["...", "...", "..."]
+    },
+    {
+      "name": "a goal behind a closed wall", "outcome": "nearest",
+      "body": "person", "from": [512, 512], "to": [5632, 1536],
+      "rows": ["....#..", "....#..", "....#.."]
+    },
+    {
+      "name": "a goal in the middle of a wall", "outcome": "nearest",
+      "body": "person", "from": [512, 512], "to": [3500, 1536],
+      "rows": ["......", "...#..", "......"]
+    },
+    {
+      "name": "a goal at a tree", "outcome": "nearest",
+      "body": "person", "from": [512, 512], "to": [3684, 1500],
+      "rows": ["......", "...T..", "......"]
+    },
+    {
+      "name": "a goal too near to a wall", "outcome": "nearest",
+      "body": "person", "from": [512, 512], "to": [3000, 1536],
+      "rows": ["......", "...#..", "......"]
+    },
+    {
+      "name": "shut in", "outcome": "nearest",
+      "body": "person", "from": [1536, 1536], "to": [4608, 1536],
+      "rows": ["###..", "#.#..", "###.."]
+    },
+    {
+      "name": "a door closed on the body: out on one side", "outcome": "reached",
+      "body": "person", "from": [2100, 1536], "to": [512, 512],
+      "rows": ["..#..", "..#..", "..#.."]
+    },
+    {
+      "name": "round a swamp", "outcome": "reached",
+      "body": "person", "from": [512, 1536], "to": [5632, 1536],
+      "rows": ["......", ".~~~~.", ".~~~~.", ".~~~~.", "......"]
+    },
+    {
+      "name": "through a swamp that is too long to go round", "outcome": "reached",
+      "body": "person", "from": [512, 5632], "to": [2560, 5632],
+      "rows": [".~.", ".~.", ".~.", ".~.", ".~.", ".~.", ".~.", ".~.", ".~.", ".~.", ".~.", ".~."]
+    },
+    {
+      "name": "along a road instead of over grass", "outcome": "reached",
+      "body": "person", "from": [512, 512], "to": [8704, 512],
+      "rows": ["ggggggggg", ".........", "ggggggggg"]
+    },
+    {
+      "name": "the limit is met before the goal", "outcome": "limited", "limit": 40,
+      "body": "person", "from": [512, 512], "to": [512, 4608],
+      "rows": ["........", "........", "#######.", "........", "........"]
+    },
+    {
+      "name": "the slowest body does not try out more steps than the limit", "outcome": "limited", "limit": 100,
+      "body": "slowest", "from": [512, 512], "to": [7168, 512],
+      "rows": ["........"]
+    },
+    {
+      "name": "the fastest body round a corner", "outcome": "reached",
+      "body": "fastest", "from": [512, 3584], "to": [4608, 3584],
+      "rows": [".....", "..#..", "..#..", "..#.."]
+    },
+    {
+      "name": "west and north of the plane's origin", "outcome": "reached",
+      "body": "person", "from": [-2560, 512], "to": [1536, 512], "origin": [-3, -3],
+      "rows": [".....", "..#..", "..#..", "..#.."]
+    },
+    {
+      "name": "far out on the plane", "outcome": "reached",
+      "body": "person", "from": [2251799813685248, -2251799813683712], "to": [2251799813681664, -2251799813683712],
+      "origin": [2199023255548, -2199023255555],
+      "rows": [".....", "..#..", "..#..", "..#..", "..#.."]
+    }
+  ],
+  "random_searches": [
+    { "name": "a person among walls and trees", "body": "person", "seed": 1, "solid": 12, "things": 12, "levels": 1, "level_height": 0, "unwelcome": 0, "span": 32, "limit": 4000, "searches": 600 },
+    { "name": "a person on uneven ground", "body": "person", "seed": 2, "solid": 5, "things": 8, "levels": 3, "level_height": 10, "unwelcome": 0, "span": 32, "limit": 4000, "searches": 600 },
+    { "name": "a person in the thick of it", "body": "person", "seed": 3, "solid": 25, "things": 20, "levels": 4, "level_height": 7, "unwelcome": 0, "span": 16, "limit": 2000, "searches": 600 },
+    { "name": "a person choosing the ground", "body": "person", "seed": 4, "solid": 8, "things": 8, "levels": 1, "level_height": 0, "unwelcome": 50, "span": 32, "limit": 4000, "searches": 600 },
+    { "name": "a body as wide as a tile", "body": "tile_wide", "seed": 5, "solid": 12, "things": 5, "levels": 1, "level_height": 0, "unwelcome": 0, "span": 32, "limit": 4000, "searches": 400 },
+    { "name": "the widest body", "body": "wide", "seed": 6, "solid": 4, "things": 4, "levels": 3, "level_height": 9, "unwelcome": 0, "span": 32, "limit": 4000, "searches": 400 },
+    { "name": "a thin body between ledges", "body": "thin", "seed": 7, "solid": 10, "things": 20, "levels": 3, "level_height": 10, "unwelcome": 0, "span": 16, "limit": 2000, "searches": 400 },
+    { "name": "the fastest body", "body": "fastest", "seed": 8, "solid": 8, "things": 8, "levels": 2, "level_height": 13, "unwelcome": 0, "span": 32, "limit": 4000, "searches": 400 }
+  ]
+}
