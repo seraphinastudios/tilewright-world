@@ -70,6 +70,20 @@ frozen. Each tilewright-world release `vX.Y.Z` tags the module `go/vX.Y.Z`
 at the same commit, so a Go version reads the packs that the same release's
 compiler writes ([RELEASING.md](../docs/RELEASING.md)).
 
+## Pieces
+
+Package `twpiece` cuts a pack into [pieces](../docs/spec/PIECE.md): what a game
+may send to its players' browsers, by rules the game supplies. It also finds
+hidden rooms, which get pieces of their own. The command `twpieces` shows what
+rules make of a pack: sizes, hidden rooms, and what is probably a mistake.
+
+```sh
+go run ./cmd/twpieces -rules ../fixtures/pieces/rules.json ../fixtures/pieces/secrets.twpack
+```
+
+With `-near PLANE,LAYER,X,Y` it lists only what is around a tile, and with
+`-out DIRECTORY` it writes the pieces. Its output names the world's secrets.
+
 ## API
 
 - `Open(ctx, path, limits)` opens a pack and checks its size, schema,
