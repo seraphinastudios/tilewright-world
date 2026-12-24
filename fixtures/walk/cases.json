@@ -1,0 +1,192 @@
+{
+  "format": "tilewright.walk-cases/1",
+  "tiles": {
+    ".": {},
+    "#": { "solid": true },
+    "T": { "radius": 358 },
+    "O": { "radius": 512 },
+    "1": { "height": 10 },
+    "2": { "height": 20 },
+    "3": { "height": 30 },
+    "o": { "radius": 481 },
+    "D": { "height": -40 }
+  },
+  "bodies": {
+    "person": { "radius": 0.3, "speed": 0.34, "max_climb": 12 },
+    "tile_wide": { "radius": 0.5, "speed": 0.34, "max_climb": 12 },
+    "fastest": { "radius": 0.0625, "speed": 8, "max_climb": 12 },
+    "slowest": { "radius": 0.3, "speed": 0.001, "max_climb": 0 }
+  },
+  "cases": [
+    {
+      "name": "open ground, every step equally long",
+      "body": "person", "start": [2560, 2560],
+      "rows": ["......", "......", "......", "......", "......", "......"],
+      "moves": [[127, 0, 1], [0, 127, 1], [-1, 0, 1], [0, -1, 1], [127, 127, 1], [-127, 127, 1], [-1, -1, 1], [1, -1, 1], [127, 3, 2], [-5, 90, 2], [0, 0, 1]]
+    },
+    {
+      "name": "straight at a wall, then away",
+      "body": "person", "start": [512, 1536],
+      "rows": ["....", "...#", "...."],
+      "moves": [[1, 0, 10], [-1, 0, 2]]
+    },
+    {
+      "name": "along a wall of several tiles",
+      "body": "person", "start": [600, 1536],
+      "rows": ["########", "........", "........"],
+      "moves": [[1, -1, 20], [-100, -30, 10]]
+    },
+    {
+      "name": "into the inner corner of a room and out",
+      "body": "person", "start": [2000, 2000],
+      "rows": ["####", "#..#", "#..#", "####"],
+      "moves": [[-3, -2, 8], [-1, 0, 2], [0, -1, 2], [1, 1, 8]]
+    },
+    {
+      "name": "round the outer corner of a wall",
+      "body": "person", "start": [600, 2250],
+      "rows": ["....", ".#..", "....", "...."],
+      "moves": [[1, -1, 20]]
+    },
+    {
+      "name": "sideways into an opening of one tile",
+      "body": "person", "start": [600, 2560],
+      "rows": ["#####", "##.##", ".....", "....."],
+      "moves": [[1, -1, 12], [1, 1, 6]]
+    },
+    {
+      "name": "no way between two walls that meet at a corner",
+      "body": "person", "start": [1536, 1536],
+      "rows": ["....", "..#.", ".#..", "...."],
+      "moves": [[1, 1, 12], [100, 99, 12], [99, 100, 12]]
+    },
+    {
+      "name": "straight at the middle of a tree",
+      "body": "person", "start": [512, 1536],
+      "rows": [".....", "..T..", "....."],
+      "moves": [[1, 0, 8]]
+    },
+    {
+      "name": "round a tree",
+      "body": "person", "start": [512, 1500],
+      "rows": [".....", "..T..", "....."],
+      "moves": [[1, 0, 16]]
+    },
+    {
+      "name": "between two trees that stand diagonally",
+      "body": "person", "start": [1536, 2560],
+      "rows": [".....", ".T...", "..T..", "....."],
+      "moves": [[1, -1, 12]]
+    },
+    {
+      "name": "no way between two trees side by side",
+      "body": "person", "start": [2048, 2560],
+      "rows": [".....", ".TT..", ".....", "....."],
+      "moves": [[0, -1, 8], [1, -20, 8], [0, 1, 2]]
+    },
+    {
+      "name": "into the corner of a tree and a wall and out",
+      "body": "person", "start": [2560, 2700],
+      "rows": ["#####", "..T#.", ".....", "....."],
+      "moves": [[1, -3, 10], [-1, 1, 3]]
+    },
+    {
+      "name": "wedged between two things of different size",
+      "body": "person", "start": [1046, 1939],
+      "rows": ["...", "...", "Oo."],
+      "moves": [[0, 1, 6]]
+    },
+    {
+      "name": "up steps that are low enough, and down again",
+      "body": "person", "start": [512, 512],
+      "rows": [".123..."],
+      "moves": [[1, 0, 16], [-1, 0, 6]]
+    },
+    {
+      "name": "ground too high to step on is a wall",
+      "body": "person", "start": [512, 1536],
+      "rows": ["..2..", "..2..", "..2.."],
+      "moves": [[1, 0, 6], [1, 1, 4]]
+    },
+    {
+      "name": "off a ledge, back up, off again and away: then it is a wall",
+      "body": "person", "start": [2000, 1536],
+      "rows": ["22....", "22....", "22....", "22...."],
+      "moves": [[1, 0, 1], [-1, 0, 1], [1, 0, 1], [0, 1, 2], [1, 0, 1], [-1, 0, 2], [-1, -1, 3]]
+    },
+    {
+      "name": "off a ledge onto trees that leave no room, and back up",
+      "body": "person", "start": [1900, 2048],
+      "rows": ["22....", "22T...", "22T...", "22T..."],
+      "moves": [[1, 0, 4], [-1, 0, 2]]
+    },
+    {
+      "name": "over a narrow ridge and down in one step",
+      "body": "fastest", "start": [512, 512],
+      "rows": [".1D......."],
+      "moves": [[1, 0, 1], [-1, 0, 1]]
+    },
+    {
+      "name": "a door closed on the body: out, but not through",
+      "body": "person", "start": [1900, 1536],
+      "rows": ["#####", "..#..", "#####"],
+      "note": "The centre stands in front of the door and the body reaches into it.",
+      "moves": [[1, 0, 3], [0, 1, 2], [-1, 0, 2], [1, 0, 3]]
+    },
+    {
+      "name": "inside a wall: only the way out",
+      "body": "person", "start": [2700, 1536],
+      "rows": [".....", "..#..", "....."],
+      "moves": [[-1, 0, 2], [0, 1, 2], [1, 0, 3], [-1, 0, 2]]
+    },
+    {
+      "name": "inside a tree: only the way out",
+      "body": "person", "start": [1536, 1536],
+      "rows": ["....", ".T..", "...."],
+      "moves": [[1, 0, 1], [-1, 0, 1], [1, 1, 3]]
+    },
+    {
+      "name": "exactly as wide as the passage",
+      "body": "tile_wide", "start": [512, 1536],
+      "rows": ["######", "......", "######"],
+      "moves": [[1, 0, 8], [-10, 3, 8]]
+    },
+    {
+      "name": "the fastest body does not pass a wall or a corner",
+      "body": "fastest", "start": [1536, 1536],
+      "rows": ["##########", "#...#....#", "#...#....#", "#..#.....#", "##########"],
+      "moves": [[1, 0, 2], [1, 1, 3], [90, 100, 3], [100, 90, 3], [1, -1, 2]]
+    },
+    {
+      "name": "slower than one unit rounds each step",
+      "body": "slowest", "start": [1536, 1536],
+      "rows": ["...", "...", "..."],
+      "moves": [[1, 0, 3], [1, 1, 3]]
+    },
+    {
+      "name": "west and north of the plane's origin",
+      "body": "person", "start": [-512, -512], "origin": [-3, -3],
+      "rows": ["#####", "#...#", "#.T.#", "#...#", "#####"],
+      "moves": [[-1, 0, 4], [0, -1, 6], [1, 0, 8], [1, 1, 8]]
+    },
+    {
+      "name": "far out on the plane",
+      "body": "person", "start": [2199023256064, -2199023254016], "origin": [2147483647, -2147483648],
+      "rows": ["....", "..T.", "...."],
+      "moves": [[1, 1, 8]]
+    },
+    {
+      "name": "standing still tells the height",
+      "body": "person", "start": [512, 512],
+      "rows": ["3"],
+      "moves": [[0, 0, 1]]
+    }
+  ],
+  "random_walks": [
+    { "name": "a person among walls and trees", "body": "person", "seed": 1, "solid": 12, "things": 12, "levels": 1, "level_height": 0, "steps": 120000 },
+    { "name": "a person on uneven ground", "body": "person", "seed": 2, "solid": 5, "things": 8, "levels": 3, "level_height": 10, "steps": 120000 },
+    { "name": "a person in the thick of it", "body": "person", "seed": 3, "solid": 30, "things": 30, "levels": 4, "level_height": 7, "steps": 60000 },
+    { "name": "a body as wide as a tile", "body": "tile_wide", "seed": 4, "solid": 15, "things": 5, "levels": 1, "level_height": 0, "steps": 60000 },
+    { "name": "the fastest body", "body": "fastest", "seed": 5, "solid": 10, "things": 25, "levels": 2, "level_height": 13, "steps": 20000 }
+  ]
+}

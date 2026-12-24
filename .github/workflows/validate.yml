@@ -126,3 +126,27 @@ jobs:
 
       - name: Test
         run: cargo test --locked --workspace --all-targets --no-fail-fast
+
+      # The macOS runners are ARM, where Go may join a product and a sum into
+      # one operation that rounds differently from JavaScript. So the movement
+      # rule's shared cases run here too (docs/WALKING.md).
+      - name: Set up Go
+        if: runner.os == 'macOS'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache: false
+
+      - name: Set up Node.js
+        if: runner.os == 'macOS'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: packages/tilewright-pack/.node-version
+          package-manager-cache: false
+
+      - name: Test the movement rule on ARM
+        if: runner.os == 'macOS'
+        run: |
+          test "$(uname -m)" = arm64
+          (cd go && go test -count=1 ./walk)
+          node --test packages/tilewright-pack/test/walk.test.js

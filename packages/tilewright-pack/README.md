@@ -62,6 +62,14 @@ for (const { tile, look, z } of piece.things) {
 [`examples/piece`](../../examples/piece/index.html) is a test page that draws a
 piece in plain shapes.
 
+## Walking
+
+`@seraphinastudios/tilewright-pack/walk` is a separate module of plain
+JavaScript, which loads no WebAssembly. It moves round bodies over tiles with the
+same results to the last bit as the Go package `walk`, so a browser can move a
+player at once while the server decides. See
+[WALKING.md](../../docs/WALKING.md).
+
 ## Loading the module
 
 `initialize()` loads the WebAssembly module once and returns a promise.

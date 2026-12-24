@@ -26,6 +26,10 @@
       "types": "./piece.d.ts",
       "default": "./piece.js"
     },
+    "./walk": {
+      "types": "./walk.d.ts",
+      "default": "./walk.js"
+    },
     "./tilewright_pack.wasm": "./wasm/tilewright_pack_bg.wasm",
     "./package.json": "./package.json"
   },
@@ -35,6 +39,8 @@
     "index.d.ts",
     "piece.js",
     "piece.d.ts",
+    "walk.js",
+    "walk.d.ts",
     "wasm/tilewright_pack.js",
     "wasm/tilewright_pack_bg.wasm",
     "README.md",
