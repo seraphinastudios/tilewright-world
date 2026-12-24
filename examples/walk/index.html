@@ -1,0 +1,202 @@
+<!doctype html>
+<!-- Copyright 2026 Seraphina Studios. SPDX-License-Identifier: MIT -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walking test page</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 16px; background: #14171c; color: #dfe4ea; font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: #9aa5b1; }
+  main { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  canvas { max-width: 100%; border-radius: 6px; touch-action: none; }
+  form { display: grid; gap: 10px; min-width: 240px; }
+  label { display: grid; gap: 2px; }
+  input[type="range"] { width: 100%; }
+  output { font-variant-numeric: tabular-nums; }
+  pre { margin: 0; font: 13px/1.5 ui-monospace, monospace; min-height: 6em; }
+</style>
+<h1>Walking test page</h1>
+<p>Arrow keys or WASD walk; so does holding the mouse or a finger on the map. Doors (brown) open when touched and close behind you.</p>
+<main>
+  <canvas id="map" width="960" height="672"></canvas>
+  <form id="settings">
+    <label>Body radius <output></output><input type="range" name="radius" min="0.07" max="0.9" step="0.01" value="0.3"></label>
+    <label>Tree radius <output></output><input type="range" name="tree" min="0.05" max="0.5" step="0.01" value="0.35"></label>
+    <label>Tiles a second <output></output><input type="range" name="speed" min="1" max="60" step="0.2" value="6.8"></label>
+    <label>Highest climb <output></output><input type="range" name="climb" min="0" max="40" step="1" value="12"></label>
+    <pre id="state"></pre>
+  </form>
+</main>
+<script type="module">
+  import { UNITS_PER_TILE, Walker, units } from "../../packages/tilewright-pack/walk.js";
+
+  // # wall, T tree, D door, digits: ground 10 higher each, anything else flat.
+  const ROWS = [
+    "####################",
+    "#........#.........#",
+    "#..T.....#..T.T.T..#",
+    "#....T...D.........#",
+    "#..T..T..#...T.T...#",
+    "#........#.........#",
+    "####.#####..#..#...#",
+    "#...........#.#....#",
+    "#..11........#..T..#",
+    "#..122......#.#.T..#",
+    "#..1233.........TT.#",
+    "#..12344...##D##...#",
+    "#...........#.#....#",
+    "####################",
+  ];
+  const TILE = 48;
+  const STEPS_A_SECOND = 20;
+  const canvas = document.querySelector("#map");
+  const draw = canvas.getContext("2d");
+  const form = document.querySelector("#settings");
+  const state = document.querySelector("#state");
+
+  const settings = {};
+  let walker;
+  function read() {
+    for (const input of form.querySelectorAll("input")) {
+      settings[input.name] = Number(input.value);
+      input.previousElementSibling.value = input.value;
+    }
+    walker = new Walker({
+      radius: settings.radius,
+      speed: settings.speed / STEPS_A_SECOND,
+      maxClimb: settings.climb,
+    });
+  }
+  form.addEventListener("input", read);
+  form.addEventListener("submit", (event) => event.preventDefault());
+  read();
+
+  // What blocks. A door is solid until it was touched.
+  const openDoors = new Map();
+  const key = (x, y) => `${x},${y}`;
+  function ground(x, y) {
+    const tile = ROWS[y]?.[x] ?? "#";
+    return {
+      height: tile >= "1" && tile <= "9" ? Number(tile) * 10 : 0,
+      solid: tile === "#" || (tile === "D" && !openDoors.has(key(x, y))),
+      radius: tile === "T" ? units(settings.tree) : 0,
+    };
+  }
+
+  const held = new Set();
+  const KEYS = {
+    ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0],
+    ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1],
+  };
+  addEventListener("keydown", (event) => {
+    if (!(event.code in KEYS) || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target instanceof HTMLInputElement) event.target.blur();
+    held.add(event.code);
+    event.preventDefault();
+  });
+  addEventListener("keyup", (event) => held.delete(event.code));
+  addEventListener("blur", () => held.clear());
+  let pointer;
+  const point = (event) => {
+    const box = canvas.getBoundingClientRect();
+    pointer = [
+      ((event.clientX - box.left) / box.width) * canvas.width * (UNITS_PER_TILE / TILE),
+      ((event.clientY - box.top) / box.height) * canvas.height * (UNITS_PER_TILE / TILE),
+    ];
+  };
+  canvas.addEventListener("pointerdown", (event) => { canvas.setPointerCapture(event.pointerId); point(event); });
+  canvas.addEventListener("pointermove", (event) => { if (pointer) point(event); });
+  for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => { pointer = undefined; });
+
+  let at = { x: 1536, y: 1536, z: 0, touched: [] };
+  let before = at;
+
+  function direction() {
+    if (pointer) {
+      const dx = pointer[0] - at.x;
+      const dy = pointer[1] - at.y;
+      const length = Math.hypot(dx, dy);
+      return length < 64 ? [0, 0] : [Math.round((dx / length) * 127), Math.round((dy / length) * 127)];
+    }
+    let [dx, dy] = [0, 0];
+    for (const code of held) {
+      dx += KEYS[code][0];
+      dy += KEYS[code][1];
+    }
+    return [Math.sign(dx), Math.sign(dy)];
+  }
+
+  function step() {
+    before = at;
+    at = walker.step(ground, at, ...direction());
+    for (const { x, y } of at.touched) {
+      if (ROWS[y]?.[x] === "D") openDoors.set(key(x, y), 30);
+    }
+    for (const [door, left] of openDoors) {
+      const [x, y] = door.split(",").map(Number);
+      const near = Math.hypot(at.x / UNITS_PER_TILE - x - 0.5, at.y / UNITS_PER_TILE - y - 0.5) < 1.7;
+      if (near) openDoors.set(door, 30);
+      else if (left === 0) openDoors.delete(door);
+      else openDoors.set(door, left - 1);
+    }
+  }
+
+  // The clock of a browser is too coarse for one step, so many are timed.
+  let stepTime = "";
+  function measure() {
+    const [dx, dy] = direction();
+    const start = performance.now();
+    for (let i = 0; i < 2000; i++) walker.step(ground, at, dx || 1, dy);
+    stepTime = `${((performance.now() - start) / 2).toFixed(2)} µs`;
+  }
+  setInterval(measure, 1000);
+
+  function circle(x, y, radius, colour) {
+    draw.fillStyle = colour;
+    draw.beginPath();
+    draw.arc(x * TILE, y * TILE, radius * TILE, 0, 2 * Math.PI);
+    draw.fill();
+  }
+
+  function paint(share) {
+    const touched = new Set(at.touched.map(({ x, y }) => key(x, y)));
+    draw.fillStyle = "#14171c";
+    draw.fillRect(0, 0, canvas.width, canvas.height);
+    ROWS.forEach((row, y) => [...row].forEach((tile, x) => {
+      const { height, solid } = ground(x, y);
+      draw.fillStyle = tile === "D" ? (solid ? "#8a5a34" : "#4a3a2c")
+        : solid ? "#59616d" : `hsl(110 18% ${22 + height * 0.7}%)`;
+      draw.fillRect(x * TILE, y * TILE, TILE - 1, TILE - 1);
+      if (tile === "T") circle(x + 0.5, y + 0.5, settings.tree, "#3f8f4f");
+      if (touched.has(key(x, y))) {
+        draw.strokeStyle = "#ffd166";
+        draw.lineWidth = 2;
+        draw.strokeRect(x * TILE + 1, y * TILE + 1, TILE - 3, TILE - 3);
+      }
+    }));
+    const x = (before.x + (at.x - before.x) * share) / UNITS_PER_TILE;
+    const y = (before.y + (at.y - before.y) * share) / UNITS_PER_TILE;
+    circle(x, y, units(settings.radius) / UNITS_PER_TILE, "#7cc4ff");
+    circle(x, y, 0.04, "#0b2538");
+    state.textContent =
+      `x ${(at.x / UNITS_PER_TILE).toFixed(3)}  y ${(at.y / UNITS_PER_TILE).toFixed(3)}  height ${at.z}\n` +
+      `touches ${[...touched].join("  ") || "nothing"}\n` +
+      `one step takes ${stepTime}`;
+  }
+
+  // 20 steps a second, drawn between the last two.
+  let clock = performance.now();
+  let due = 0;
+  function frame(now) {
+    due = Math.min(due + ((now - clock) / 1000) * STEPS_A_SECOND, 5);
+    clock = now;
+    for (; due >= 1; due--) step();
+    paint(due);
+    requestAnimationFrame(frame);
+  }
+  measure();
+  requestAnimationFrame(frame);
+</script>
+</html>

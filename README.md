@@ -62,6 +62,14 @@ WebAssembly (`crates/tilewright-pack-wasm`) with a TypeScript-typed ESM API,
 for games that read packs in the browser. It runs the same conformance
 fixtures. `tools/build-wasm.sh` builds it.
 
+## Walking
+
+[docs/WALKING.md](docs/WALKING.md) describes a movement rule for round bodies:
+along walls, round trees, up and down the ground. The Go package `walk` and
+the browser module `@seraphinastudios/tilewright-pack/walk` give the same
+results to the last bit, so a browser can move a player at once while the
+server decides. They run the same cases, [`fixtures/walk`](fixtures/walk/README.md).
+
 ## Command line
 
 ```sh
