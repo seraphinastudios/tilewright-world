@@ -64,8 +64,8 @@ and the game checks it first.
 Go takes every point its types hold. The browser module throws a `RangeError`
 for a layer that is not a whole 32-bit number, and for a position that is not a
 whole number within ±(2^53 - 1), the range in which a double holds each one.
-`center` takes tiles less than 2^43 from the origin, which are the ones whose
-middle is in that range.
+`center` takes tiles less than 2^43 from the origin, either way. The middle of
+each is in that range.
 
 ## The same on every processor
 

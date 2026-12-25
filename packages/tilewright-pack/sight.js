@@ -15,7 +15,7 @@ export const MAX_LAYERS = 1024;
 const UNIT = UNITS_PER_TILE;
 const MAX_SPAN = MAX_TILES * UNIT;
 const MAX_POSITION = Number.MAX_SAFE_INTEGER;
-// The middle of a tile further out is not a whole number that is safe.
+// The middle of every tile up to here, either way, is a safe whole number.
 const MAX_CENTER = 2 ** 43 - 1;
 
 const CROSS_X = 1;
