@@ -30,6 +30,10 @@
       "types": "./piece.d.ts",
       "default": "./piece.js"
     },
+    "./sight": {
+      "types": "./sight.d.ts",
+      "default": "./sight.js"
+    },
     "./walk": {
       "types": "./walk.d.ts",
       "default": "./walk.js"
@@ -45,6 +49,8 @@
     "nav.d.ts",
     "piece.js",
     "piece.d.ts",
+    "sight.js",
+    "sight.d.ts",
     "walk.js",
     "walk.d.ts",
     "wasm/tilewright_pack.js",

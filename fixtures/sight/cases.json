@@ -1,0 +1,293 @@
+{
+  "format": "tilewright.sight-cases/1",
+  "tiles": {
+    " ": {},
+    ".": { "ground": true },
+    "#": { "opaque": true, "ground": true },
+    "%": { "opaque": true }
+  },
+  "cases": [
+    {
+      "name": "same point",
+      "from": [0, 512, 512], "to": [0, 512, 512], "clear": true,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "open row",
+      "from": [0, 512, 512], "to": [0, 4608, 512], "clear": true,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "wall between",
+      "from": [0, 512, 1536], "to": [0, 4608, 1536], "clear": false,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "wall between, in a column",
+      "from": [0, 2560, 512], "to": [0, 2560, 2560], "clear": false,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "onto the wall",
+      "from": [0, 512, 1536], "to": [0, 2560, 1536], "clear": true,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "out of the wall",
+      "from": [0, 2560, 1536], "to": [0, 2560, 3584], "clear": true,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "both in the wall",
+      "from": [0, 2150, 1536], "to": [0, 2969, 1536], "clear": true,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "diagonal through a wall",
+      "from": [0, 1536, 512], "to": [0, 4608, 3584], "clear": false,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "touching the corner of one wall",
+      "from": [0, 512, 2560], "to": [0, 2560, 512], "clear": true,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "between two walls at a corner",
+      "from": [0, 2560, 3584], "to": [0, 3584, 4608], "clear": false,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "a hair inside that corner",
+      "from": [0, 512, 2561], "to": [0, 2561, 512], "clear": false,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "along the edge of a wall",
+      "from": [0, 512, 1024], "to": [0, 4608, 1024], "clear": true,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "along the edge between two walls",
+      "from": [0, 512, 2048], "to": [0, 2560, 2048], "clear": false,
+      "layers": [["...", ".#.", ".#.", "..."]]
+    },
+    {
+      "name": "along an edge, walls left and then right",
+      "from": [0, 512, 1024], "to": [0, 3584, 1024], "clear": false,
+      "layers": [[".#..", "..#."]]
+    },
+    {
+      "name": "along an edge, room to change sides",
+      "from": [0, 512, 1024], "to": [0, 4608, 1024], "clear": true,
+      "layers": [[".#...", "...#."]]
+    },
+    {
+      "name": "up, ground above both",
+      "from": [0, 512, 512], "to": [1, 3584, 512], "clear": false,
+      "layers": [["...."], ["...."]]
+    },
+    {
+      "name": "up to a balcony",
+      "from": [0, 512, 512], "to": [1, 3584, 512], "clear": true,
+      "layers": [["...."], ["   ."]]
+    },
+    {
+      "name": "from under a roof",
+      "from": [0, 512, 512], "to": [1, 3584, 512], "clear": true,
+      "layers": [["...."], [".. ."]]
+    },
+    {
+      "name": "from deep under a roof",
+      "from": [0, 512, 512], "to": [1, 4608, 512], "clear": false,
+      "layers": [["....."], ["... ."]]
+    },
+    {
+      "name": "wall on the higher layer",
+      "from": [0, 512, 512], "to": [1, 4608, 512], "clear": false,
+      "layers": [["....."], ["   #."]]
+    },
+    {
+      "name": "wall on the lower layer, below the line",
+      "from": [0, 512, 512], "to": [1, 4608, 512], "clear": true,
+      "layers": [["...#."], ["    ."]]
+    },
+    {
+      "name": "wall on the lower layer, in its way",
+      "from": [0, 512, 512], "to": [1, 4608, 512], "clear": false,
+      "layers": [[".#..."], ["    ."]]
+    },
+    {
+      "name": "straight up through a hole",
+      "from": [0, 512, 512], "to": [2, 204, 512], "clear": true,
+      "layers": [["."], [" "], [" "]]
+    },
+    {
+      "name": "straight up into ground",
+      "from": [0, 512, 512], "to": [2, 512, 512], "clear": false,
+      "layers": [["."], [" "], ["."]]
+    },
+    {
+      "name": "up exactly at an edge, before a wall",
+      "from": [0, 512, 512], "to": [1, 3584, 512], "clear": false,
+      "layers": [["..#."], ["  #."]]
+    },
+    {
+      "name": "up exactly at an edge, over a wall",
+      "from": [0, 512, 512], "to": [1, 3584, 512], "clear": true,
+      "layers": [["..#."], ["   ."]]
+    },
+    {
+      "name": "up exactly at an edge, after passing under ground",
+      "from": [0, 512, 512], "to": [1, 3584, 512], "clear": true,
+      "layers": [["...."], [" . ."]]
+    },
+    {
+      "name": "up to a corner between two walls",
+      "from": [0, 512, 512], "to": [0, 1024, 1024], "clear": true,
+      "layers": [[".#", "#."]]
+    },
+    {
+      "name": "a hair past that corner",
+      "from": [0, 512, 512], "to": [0, 1025, 1025], "clear": false,
+      "layers": [[".#", "#."]]
+    },
+    {
+      "name": "straight up on a corner, no hole",
+      "from": [0, 1024, 1024], "to": [1, 1024, 1024], "clear": false,
+      "layers": [["..", ".."], ["..", ".."]]
+    },
+    {
+      "name": "straight up on a corner, hole at one side",
+      "from": [0, 1024, 1024], "to": [1, 1024, 1024], "clear": true,
+      "layers": [["..", ".."], [" .", ".."]]
+    },
+    {
+      "name": "straight up on a corner, hole at the other",
+      "from": [0, 1024, 1024], "to": [1, 1024, 1024], "clear": true,
+      "layers": [["..", ".."], [". ", ".."]]
+    },
+    {
+      "name": "straight up on a corner, through two different holes",
+      "from": [0, 1024, 1024], "to": [2, 1024, 1024], "clear": true,
+      "layers": [["..", ".."], [" .", ".."], [". ", ".."]]
+    },
+    {
+      "name": "straight up on a corner, no way between the holes",
+      "from": [0, 1024, 1024], "to": [2, 1024, 1024], "clear": false,
+      "layers": [["..", ".."], [" #", "##"], [". ", ".."]]
+    },
+    {
+      "name": "straight up on a corner, wall above the hole",
+      "from": [0, 1024, 1024], "to": [2, 1024, 1024], "clear": false,
+      "layers": [["..", ".."], ["  ", "  "], ["##", "#."]]
+    },
+    {
+      "name": "negative tiles",
+      "from": [-3, -7680, -2560], "to": [-3, 3584, -9728], "clear": true,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "as far as allowed",
+      "from": [9, 512, 512], "to": [9, 1049088, 512], "clear": true,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "further than allowed",
+      "from": [9, 512, 512], "to": [9, 1050112, 512], "clear": false,
+      "layers": [[".....", "..#..", ".....", "...#.", "..#.."]]
+    },
+    {
+      "name": "more layers than allowed",
+      "from": [9, 512, 512], "to": [1034, 512, 512], "clear": false,
+      "layers": []
+    },
+    {
+      "name": "diagonal and up at once, up first",
+      "from": [0, 512, 512], "to": [1, 1536, 1536], "clear": true,
+      "layers": [[".#", "#."], [" .", "#."]]
+    },
+    {
+      "name": "diagonal and up at once, up in between",
+      "from": [0, 512, 512], "to": [1, 1536, 1536], "clear": true,
+      "layers": [["..", "#."], [". ", "#."]]
+    },
+    {
+      "name": "diagonal and up at once, up last",
+      "from": [0, 512, 512], "to": [1, 1536, 1536], "clear": true,
+      "layers": [["..", "#."], [".#", "# "]]
+    },
+    {
+      "name": "diagonal and up at once, no way",
+      "from": [0, 512, 512], "to": [1, 1536, 1536], "clear": false,
+      "layers": [["..", "#."], [".#", "#."]]
+    },
+    {
+      "name": "an opaque tile without ground on the higher layer",
+      "from": [0, 512, 512], "to": [1, 2560, 512], "clear": false,
+      "layers": [["..."], [" %."]]
+    },
+    {
+      "name": "onto an opaque tile without ground",
+      "from": [0, 512, 512], "to": [1, 1536, 512], "clear": true,
+      "layers": [[".."], [" %"]]
+    },
+    {
+      "name": "from an edge, away from a wall that touches it",
+      "from": [0, 1024, 512], "to": [0, 2560, 512], "clear": true,
+      "layers": [["#.."]]
+    },
+    {
+      "name": "from an edge, through a wall that touches it",
+      "from": [0, 2048, 512], "to": [0, 512, 512], "clear": false,
+      "layers": [[".#.."]]
+    },
+    {
+      "name": "along an edge and up, ground on one side",
+      "from": [0, 512, 1024], "to": [1, 2560, 1024], "clear": true,
+      "layers": [["...", "..."], ["   ", "..."]]
+    },
+    {
+      "name": "along an edge and up, ground on both sides",
+      "from": [0, 512, 1024], "to": [1, 2560, 1024], "clear": false,
+      "layers": [["...", "..."], ["...", "..."]]
+    },
+    {
+      "name": "two layers up, a hole at one quarter and at three",
+      "from": [0, 512, 512], "to": [2, 4608, 512], "clear": true,
+      "layers": [["....."], [". ..."], ["... ."]]
+    },
+    {
+      "name": "two layers up, a hole at one quarter only",
+      "from": [0, 512, 512], "to": [2, 4608, 512], "clear": false,
+      "layers": [["....."], [". ..."], ["....."]]
+    },
+    {
+      "name": "far from the origin, wall between",
+      "from": [-7, 4503599627371008, -4503599627368960], "to": [-7, 4503599627373056, -4503599627368959], "origin": [-7, 4398046511104, -4398046511104], "clear": false,
+      "layers": [["...", ".#.", "..."]]
+    },
+    {
+      "name": "far from the origin, along the wall",
+      "from": [-7, 4503599627371008, -4503599627369472], "to": [-7, 4503599627373056, -4503599627369472], "origin": [-7, 4398046511104, -4398046511104], "clear": true,
+      "layers": [["...", ".#.", "..."]]
+    },
+    {
+      "name": "at the ends of the whole numbers a double holds",
+      "from": [2147483647, 9007199254740991, -9007199254740991], "to": [2147483645, 9007199254736895, -9007199254736895], "clear": true,
+      "layers": []
+    }
+  ],
+  "random_lines": [
+    { "name": "a small world, points anywhere", "seed": 11, "opaque": 60, "ground": 250, "layers": 3, "span": 7, "grain": 1, "lines": 20000 },
+    { "name": "on corners, edges and middles", "seed": 12, "opaque": 150, "ground": 300, "layers": 3, "span": 6, "grain": 512, "lines": 20000 },
+    { "name": "on corners only", "seed": 13, "opaque": 350, "ground": 400, "layers": 3, "span": 6, "grain": 1024, "lines": 20000 },
+    { "name": "on quarters of tiles", "seed": 14, "opaque": 100, "ground": 250, "layers": 4, "span": 8, "grain": 256, "lines": 20000 },
+    { "name": "one layer, points anywhere", "seed": 15, "opaque": 40, "ground": 1000, "layers": 1, "span": 24, "grain": 1, "lines": 20000 },
+    { "name": "one layer, on 1/32 of a tile", "seed": 16, "opaque": 40, "ground": 1000, "layers": 1, "span": 24, "grain": 32, "lines": 20000 },
+    { "name": "many layers", "seed": 17, "opaque": 20, "ground": 20, "layers": 40, "span": 5, "grain": 64, "lines": 20000 },
+    { "name": "far from the origin", "seed": 18, "opaque": 80, "ground": 200, "layers": 3, "span": 9, "grain": 128, "origin": [-2000000000, 4398046511104, -4398046511104], "lines": 20000 },
+    { "name": "long lines", "seed": 19, "opaque": 1, "ground": 0, "layers": 3, "span": 1000, "grain": 1, "lines": 2000 },
+    { "name": "around the longest lines", "seed": 20, "opaque": 0, "ground": 0, "layers": 1500, "span": 1500, "grain": 1, "lines": 2000 }
+  ]
+}

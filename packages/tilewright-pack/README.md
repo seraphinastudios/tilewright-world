@@ -77,6 +77,13 @@ finds paths for the bodies that `walk` moves, such as from a player to where the
 clicked, and gives the same ones as the Go package `nav`. See
 [PATHS.md](../../docs/PATHS.md).
 
+## Line of sight
+
+`@seraphinastudios/tilewright-pack/sight` is a module of plain JavaScript that says
+whether one point can be seen from another, anywhere in their tiles and on
+different layers. It always gives the same answer as the Go package `sight`. See
+[SIGHT.md](../../docs/SIGHT.md).
+
 ## Loading the module
 
 `initialize()` loads the WebAssembly module once and returns a promise.

@@ -19,7 +19,7 @@ a game may move differently. The profile's movement limits
 uses both would normally give `max_step` as the highest climb.
 
 [PATHS.md](PATHS.md) describes the search for paths that a body can walk by this
-rule.
+rule, and [SIGHT.md](SIGHT.md) the line of sight between two positions.
 
 ## Try it
 

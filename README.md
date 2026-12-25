@@ -80,6 +80,13 @@ place when there is no way. The Go package `nav` and the browser module
 `@seraphinastudios/tilewright-pack/nav` give the same paths. They run the same
 cases, [`fixtures/nav`](fixtures/nav/README.md).
 
+## Line of sight
+
+[docs/SIGHT.md](docs/SIGHT.md) describes when one point of a plane can be seen
+from another, across layers too. The Go package `sight` and the browser module
+`@seraphinastudios/tilewright-pack/sight` always give the same answer. They run the
+same cases, [`fixtures/sight`](fixtures/sight/README.md).
+
 ## Command line
 
 ```sh
