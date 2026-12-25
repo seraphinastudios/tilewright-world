@@ -26,6 +26,10 @@
 // The rule is the same both ways: whoever sees someone is seen by them. It
 // is computed in whole numbers, so it gives the same answer on every
 // processor.
+//
+// The browser module @seraphinastudios/tilewright-pack/sight is its twin and
+// gives the same answers. docs/SIGHT.md describes both, and both run the test
+// cases in fixtures/sight.
 package sight
 
 import "math/bits"

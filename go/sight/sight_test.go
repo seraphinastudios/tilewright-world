@@ -52,77 +52,25 @@ func at(layer int32, x, y float64) sight.Point {
 	return sight.Point{Layer: layer, X: int64(x * sight.Unit), Y: int64(y * sight.Unit)}
 }
 
-func TestClear(t *testing.T) {
-	flat := []string{
-		".....",
-		"..#..",
-		".....",
-		"...#.",
-		"..#..",
-	}
+// Most cases are the shared ones of fixtures/sight. These are out of reach of
+// a double.
+func TestClearAtTheEndOfTheNumbers(t *testing.T) {
 	tests := []struct {
 		name string
-		grid *grid
 		a, b sight.Point
 		want bool
 	}{
-		{"same point", drawn(flat), at(0, 0.5, 0.5), at(0, 0.5, 0.5), true},
-		{"open row", drawn(flat), at(0, 0.5, 0.5), at(0, 4.5, 0.5), true},
-		{"wall between", drawn(flat), at(0, 0.5, 1.5), at(0, 4.5, 1.5), false},
-		{"wall between, in a column", drawn(flat), at(0, 2.5, 0.5), at(0, 2.5, 2.5), false},
-		{"onto the wall", drawn(flat), at(0, 0.5, 1.5), at(0, 2.5, 1.5), true},
-		{"out of the wall", drawn(flat), at(0, 2.5, 1.5), at(0, 2.5, 3.5), true},
-		{"both in the wall", drawn(flat), at(0, 2.1, 1.5), at(0, 2.9, 1.5), true},
-		{"diagonal through a wall", drawn(flat), at(0, 1.5, 0.5), at(0, 4.5, 3.5), false},
-		{"touching the corner of one wall", drawn(flat), at(0, 0.5, 2.5), at(0, 2.5, 0.5), true},
-		{"between two walls at a corner", drawn(flat), at(0, 2.5, 3.5), at(0, 3.5, 4.5), false},
-		{"a hair inside that corner", drawn(flat),
-			sight.Point{X: 512, Y: 2561}, sight.Point{X: 2561, Y: 512}, false},
-		{"along the edge of a wall", drawn(flat), at(0, 0.5, 1), at(0, 4.5, 1), true},
-		{"along the edge between two walls", drawn([]string{"...", ".#.", ".#.", "..."}), at(0, 0.5, 2), at(0, 2.5, 2), false},
-		{"along an edge, walls left and then right", drawn([]string{".#..", "..#."}), at(0, 0.5, 1), at(0, 3.5, 1), false},
-		{"along an edge, room to change sides", drawn([]string{".#...", "...#."}), at(0, 0.5, 1), at(0, 4.5, 1), true},
-
-		{"up, ground above both", drawn([]string{"...."}, []string{"...."}), at(0, 0.5, 0.5), at(1, 3.5, 0.5), false},
-		{"up to a balcony", drawn([]string{"...."}, []string{"   ."}), at(0, 0.5, 0.5), at(1, 3.5, 0.5), true},
-		{"from under a roof", drawn([]string{"...."}, []string{".. ."}), at(0, 0.5, 0.5), at(1, 3.5, 0.5), true},
-		{"from deep under a roof", drawn([]string{"....."}, []string{"... ."}), at(0, 0.5, 0.5), at(1, 4.5, 0.5), false},
-		{"wall on the higher layer", drawn([]string{"....."}, []string{"   #."}), at(0, 0.5, 0.5), at(1, 4.5, 0.5), false},
-		{"wall on the lower layer, below the line", drawn([]string{"...#."}, []string{"    ."}), at(0, 0.5, 0.5), at(1, 4.5, 0.5), true},
-		{"wall on the lower layer, in its way", drawn([]string{".#..."}, []string{"    ."}), at(0, 0.5, 0.5), at(1, 4.5, 0.5), false},
-		{"straight up through a hole", drawn([]string{"."}, []string{" "}, []string{" "}), at(0, 0.5, 0.5), at(2, 0.2, 0.5), true},
-		{"straight up into ground", drawn([]string{"."}, []string{" "}, []string{"."}), at(0, 0.5, 0.5), at(2, 0.5, 0.5), false},
-		{"up exactly at an edge, before a wall", drawn([]string{"..#."}, []string{"  #."}), at(0, 0.5, 0.5), at(1, 3.5, 0.5), false},
-		{"up exactly at an edge, over a wall", drawn([]string{"..#."}, []string{"   ."}), at(0, 0.5, 0.5), at(1, 3.5, 0.5), true},
-		{"up exactly at an edge, after passing under ground", drawn([]string{"...."}, []string{" . ."}), at(0, 0.5, 0.5), at(1, 3.5, 0.5), true},
-
-		{"up to a corner between two walls", drawn([]string{".#", "#."}), at(0, 0.5, 0.5), at(0, 1, 1), true},
-		{"a hair past that corner", drawn([]string{".#", "#."}), at(0, 0.5, 0.5), sight.Point{X: 1025, Y: 1025}, false},
-		{"straight up on a corner, no hole", drawn([]string{"..", ".."}, []string{"..", ".."}), at(0, 1, 1), at(1, 1, 1), false},
-		{"straight up on a corner, hole at one side", drawn([]string{"..", ".."}, []string{" .", ".."}), at(0, 1, 1), at(1, 1, 1), true},
-		{"straight up on a corner, hole at the other", drawn([]string{"..", ".."}, []string{". ", ".."}), at(0, 1, 1), at(1, 1, 1), true},
-		{"straight up on a corner, through two different holes", drawn([]string{"..", ".."}, []string{" .", ".."}, []string{". ", ".."}),
-			at(0, 1, 1), at(2, 1, 1), true},
-		{"straight up on a corner, no way between the holes", drawn([]string{"..", ".."}, []string{" #", "##"}, []string{". ", ".."}),
-			at(0, 1, 1), at(2, 1, 1), false},
-		{"straight up on a corner, wall above the hole", drawn([]string{"..", ".."}, []string{"  ", "  "}, []string{"##", "#."}),
-			at(0, 1, 1), at(2, 1, 1), false},
-
-		{"negative tiles", drawn(flat), at(-3, -7.5, -2.5), at(-3, 3.5, -9.5), true},
-		{"as far as allowed", drawn(flat), at(9, 0.5, 0.5), at(9, 0.5+sight.MaxTiles, 0.5), true},
-		{"further than allowed", drawn(flat), at(9, 0.5, 0.5), at(9, 1.5+sight.MaxTiles, 0.5), false},
-		{"more layers than allowed", drawn(), at(9, 0.5, 0.5), at(10+sight.MaxLayers, 0.5, 0.5), false},
-		{"no overflow", drawn(), sight.Point{Layer: math.MinInt32, X: math.MinInt64, Y: math.MaxInt64},
+		{"no overflow", sight.Point{Layer: math.MinInt32, X: math.MinInt64, Y: math.MaxInt64},
 			sight.Point{Layer: math.MaxInt32, X: math.MaxInt64, Y: math.MinInt64}, false},
-		{"at the end of the numbers", drawn(), sight.Point{X: math.MinInt64, Y: math.MaxInt64},
+		{"at the end of the numbers", sight.Point{X: math.MinInt64, Y: math.MaxInt64},
 			sight.Point{X: math.MinInt64 + 4096, Y: math.MaxInt64 - 4096}, true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := sight.Clear(test.grid, test.a, test.b); got != test.want {
+			if got := sight.Clear(drawn(), test.a, test.b); got != test.want {
 				t.Errorf("there: %v, want %v", got, test.want)
 			}
-			if got := sight.Clear(test.grid, test.b, test.a); got != test.want {
+			if got := sight.Clear(drawn(), test.b, test.a); got != test.want {
 				t.Errorf("back: %v, want %v", got, test.want)
 			}
 		})

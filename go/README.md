@@ -133,9 +133,10 @@ Package `sight` says whether one point of a tile world can be seen from
 another. `sight.Clear(grid, a, b)` follows the straight line between two
 points, which may lie anywhere in their tiles and on different layers, and
 asks the game's `Grid` which tiles are opaque and which have ground. The
-answer is the same in both directions and on every processor. The package
-documentation holds the exact rule, corners included. The caller checks the
-range of sight first; a line may be up to 1024 tiles and 1024 layers long.
+answer is the same in both directions and on every processor, and the browser
+package's `sight` module gives the same one. [SIGHT.md](../docs/SIGHT.md) and the
+package documentation hold the exact rule, corners included. The caller checks
+the range of sight first; a line may be up to 1024 tiles and 1024 layers long.
 
 ## Untrusted packs
 
