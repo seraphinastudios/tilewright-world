@@ -40,6 +40,8 @@ pub enum Code {
     Path,
     /// A file name disagrees with the document's content.
     NameMismatch,
+    /// The world needs a feature this version of the format does not have.
+    Needs,
     /// A `format` value other than the one the document kind requires.
     Format,
     /// A key the format or schema does not define.
@@ -80,6 +82,7 @@ impl Code {
             Self::MissingFile => "source.missing_file",
             Self::Path => "source.path",
             Self::NameMismatch => "source.name_mismatch",
+            Self::Needs => "source.needs",
             Self::Format => "shape.format",
             Self::UnknownKey => "shape.unknown_key",
             Self::MissingKey => "shape.missing_key",

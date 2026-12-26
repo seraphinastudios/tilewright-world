@@ -8,7 +8,7 @@
 //! rows instead of collecting whole tables.
 
 use crate::{
-    APPLICATION_ID, Error, ErrorCode, FORMAT, META_KEYS, SCHEMA_TABLES, USER_VERSION,
+    APPLICATION_ID, Error, ErrorCode, FORMAT, META_KEYS, NEEDS_KEY, SCHEMA_TABLES, USER_VERSION,
     chunk::{
         CHUNK_ENCODING, ChunkData, DecodeError, FieldRecord, MAXIMUM_CHUNK_BYTES,
         MAXIMUM_RECORD_BYTES, ObjectRecord, PortalRecord, Visit, decode_chunk_with,
@@ -27,8 +27,8 @@ use std::{
 };
 use tilewright_jsonc::{Document, Limits, MAX_SAFE_INTEGER, Value};
 use tilewright_source::{
-    CHUNK_SIZE, MAXIMUM_GROUND_LAYERS, MAXIMUM_LAYER_HEIGHT, Stairwell, StairwellDirection,
-    StairwellStep,
+    CHUNK_SIZE, FEATURES, MAXIMUM_GROUND_LAYERS, MAXIMUM_LAYER_HEIGHT, MAXIMUM_NEEDS, Stairwell,
+    StairwellDirection, StairwellStep,
 };
 
 mod identities;
@@ -40,8 +40,12 @@ pub use rows::{Anchor, Definition, Page, Plane, Zone};
 /// The page size of every pack.
 const PAGE_SIZE: i64 = 4096;
 
-/// Largest `meta` value other than `profile`.
+/// Largest `meta` value other than `profile` and `needs`.
 const MAXIMUM_META_BYTES: usize = 1024;
+
+/// Largest `needs` value: [`MAXIMUM_NEEDS`] identifiers of 128 bytes, each
+/// in quotes, with the commas between them and the brackets.
+const MAXIMUM_NEEDS_BYTES: usize = MAXIMUM_NEEDS * (128 + 2) + (MAXIMUM_NEEDS - 1) + 2;
 
 /// Largest `sqlite_schema` value loaded; every expected one is shorter.
 const MAXIMUM_SCHEMA_BYTES: usize = 1024;
@@ -1820,9 +1824,97 @@ fn check_pages(connection: &Connection, length: u64, limits: &VerifyLimits) -> R
     Ok(())
 }
 
-/// Checks the schema, application ID, user version and `meta` of a pack
-/// before any other query runs.
+/// Checks a stored `needs` value: a canonical JSON array of 1 to
+/// [`MAXIMUM_NEEDS`] unique identifiers, each one of `known`. All that are
+/// not are one error.
+pub(crate) fn check_needs_value(text: Option<&str>, known: &[&str]) -> Result<(), Error> {
+    let document = text.and_then(|text| Document::parse(text, &crate::canonical_limits()).ok());
+    let names: Option<Vec<&str>> = document
+        .as_ref()
+        .filter(|document| document.canonical(document.root()) == document.source())
+        .and_then(|document| document.root().as_array())
+        .filter(|items| (1..=MAXIMUM_NEEDS).contains(&items.len()))
+        .and_then(|items| items.iter().map(Value::as_str).collect());
+    let names = names
+        .filter(|names| {
+            let unique: BTreeSet<&str> = names.iter().copied().collect();
+            unique.len() == names.len() && names.iter().all(|name| is_identifier(name))
+        })
+        .ok_or_else(|| {
+            Error::Rejected(
+                ErrorCode::Meta,
+                format!("the pack's needs are not a list of 1..={MAXIMUM_NEEDS} unique features"),
+            )
+        })?;
+    let missing: Vec<String> = names
+        .iter()
+        .filter(|name| !known.contains(name))
+        .map(|name| format!("\"{name}\""))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(Error::Rejected(
+        ErrorCode::Needs,
+        format!(
+            "the pack needs {} {}, which this reader does not know",
+            if missing.len() == 1 {
+                "the feature"
+            } else {
+                "the features"
+            },
+            missing.join(", ")
+        ),
+    ))
+}
+
+/// Refuses a pack that needs a feature this reader does not know, before
+/// its schema and `meta` keys are checked: such a feature can bring tables
+/// and keys the reader does not know either, and the feature explains them.
+/// Only `meta` is read, and only when it is exactly this format's table in
+/// a pack of this format and version; any other file has no needs here, and
+/// the checks after this one refuse it.
+fn check_needs(connection: &Connection) -> Result<(), Error> {
+    let application: i32 = connection.query_row("PRAGMA application_id", [], |row| row.get(0))?;
+    let version: i32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if application != APPLICATION_ID || version != USER_VERSION {
+        return Ok(());
+    }
+    let expected = SCHEMA_TABLES
+        .iter()
+        .find(|(name, _)| *name == "meta")
+        .map_or("", |(_, sql)| *sql);
+    let (named, exact): (i64, i64) = connection.query_row(
+        "SELECT count(*), count(*) FILTER (WHERE type = 'table' AND sql = ?1) \
+         FROM sqlite_schema WHERE name = 'meta'",
+        [expected],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    if (named, exact) != (1, 1) {
+        return Ok(());
+    }
+    // The unary `+` keeps SQLite from looking the keys up in primary-key
+    // order, which a forged file need not keep: the rows found here are
+    // those `read_meta` counts.
+    let mut statement = connection.prepare(&format!(
+        "SELECT {} FROM meta WHERE +key = ?2 \
+         AND EXISTS (SELECT 1 FROM meta WHERE +key = 'format' AND value = ?3)",
+        bounded_text("value")
+    ))?;
+    let mut rows = statement.query(params![bound(MAXIMUM_NEEDS_BYTES), NEEDS_KEY, FORMAT])?;
+    match rows.next()? {
+        Some(row) => {
+            let value = utf8_column(row, 0, ErrorCode::Meta)?;
+            check_needs_value(value.as_deref(), FEATURES)
+        }
+        None => Ok(()),
+    }
+}
+
+/// Checks the needs, schema, application ID, user version and `meta` of a
+/// pack before any other query runs.
 fn check_identity(connection: &Connection) -> Result<(), Error> {
+    check_needs(connection)?;
     // At most one row more than expected, each value bounded, is loaded.
     let mut schema = connection.prepare(&format!(
         "SELECT {}, {}, {} FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY name LIMIT {}",
@@ -1906,24 +1998,31 @@ fn check_identity(connection: &Connection) -> Result<(), Error> {
 }
 
 /// Reads `meta` after checking, without loading any value, that it holds
-/// exactly the format's keys with text values of bounded size.
+/// exactly the format's keys, [`NEEDS_KEY`] among them or not, with text
+/// values of bounded size.
 fn read_meta(connection: &Connection) -> Result<Vec<(String, String)>, Error> {
     let keys = META_KEYS
         .iter()
         .map(|key| format!("'{key}'"))
         .collect::<Vec<_>>()
         .join(", ");
-    let (total, known, oversized): (i64, i64, i64) = connection.query_row(
+    let (total, known, needs, oversized): (i64, i64, i64, i64) = connection.query_row(
         &format!(
             "SELECT count(*), count(*) FILTER (WHERE key IN ({keys})), \
-             count(*) FILTER (WHERE typeof(value) != 'text' OR octet_length(value) > CASE key WHEN 'profile' THEN ?1 ELSE ?2 END) \
+             count(*) FILTER (WHERE key = '{NEEDS_KEY}'), \
+             count(*) FILTER (WHERE typeof(value) != 'text' OR octet_length(value) > \
+             CASE key WHEN 'profile' THEN ?1 WHEN '{NEEDS_KEY}' THEN ?3 ELSE ?2 END) \
              FROM meta"
         ),
-        params![maximum_document_bytes(), bound(MAXIMUM_META_BYTES)],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        params![
+            maximum_document_bytes(),
+            bound(MAXIMUM_META_BYTES),
+            bound(MAXIMUM_NEEDS_BYTES)
+        ],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
     )?;
     let expected = i64::try_from(META_KEYS.len()).unwrap_or(i64::MAX);
-    if total != expected || known != expected || oversized != 0 {
+    if known != expected || needs > 1 || total != known + needs || oversized != 0 {
         return Err(Error::Rejected(
             ErrorCode::Meta,
             format!("the pack's metadata is not that of {FORMAT}"),

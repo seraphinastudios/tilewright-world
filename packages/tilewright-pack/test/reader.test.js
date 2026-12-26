@@ -169,6 +169,12 @@ test("rejected packs and reads throw PackError with the stable code", async () =
   rejects(() => long.string(22), "pack.string");
 });
 
+test("a pack that needs a missing feature is refused by its name", async () => {
+  const pack = await fixture("open-needs-unknown-brings.twpack");
+  rejects(() => openPack(pack), "pack.needs");
+  assert.throws(() => openPack(pack), /needs the features "models", "light"/);
+});
+
 test("arguments are checked before they reach the reader", async () => {
   await initialize(module);
   const pack = openPack(valid);

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	// The pure-Go SQLite driver, registered as "sqlite".
@@ -36,14 +37,31 @@ const (
 	DefaultMaxDecodedBytes = 8 << 30
 )
 
-// Largest meta value other than profile, and largest sqlite_schema value
-// loaded; every expected one is shorter.
+// Largest meta value other than profile and needs, and largest
+// sqlite_schema value loaded; every expected one is shorter.
 const (
 	maxMetaBytes   = 1024
 	maxSchemaBytes = 1024
 )
 
-// metaKeys lists every meta key, in byte order. A pack has exactly these.
+const (
+	// needsKey is the meta key that lists the features a pack's world
+	// needs beyond format 1.0, as a canonical JSON array of their names. A
+	// pack whose world needs none does not have it.
+	needsKey = "needs"
+	// maxNeeds is the most features it lists.
+	maxNeeds = 64
+	// maxNeedsBytes is its largest value: maxNeeds identifiers of 128
+	// bytes, each in quotes, with the commas between them and the brackets.
+	maxNeedsBytes = maxNeeds*(128+2) + (maxNeeds - 1) + 2
+)
+
+// features are the features beyond format 1.0 that this reader knows
+// (docs/spec/FORMAT.md section 4.1). Version 1.0 defines none.
+var features []string
+
+// metaKeys lists every meta key a pack always has, in byte order. A pack
+// has exactly these, and needsKey when its world needs features.
 var metaKeys = []string{
 	"chunk_encoding",
 	"compiler",
@@ -282,9 +300,100 @@ func pragmaInteger(ctx context.Context, conn *sql.Conn, name string) (int64, err
 	return value, nil
 }
 
-// checkIdentity checks the schema, application ID, user version, page size,
-// free pages and meta of a pack before any other query runs.
+// checkNeedsValue checks a stored needs value: a canonical JSON array of 1
+// to maxNeeds unique identifiers, each one of known. All that are not are
+// one error.
+func checkNeedsValue(text string, known []string) error {
+	invalid := reject(CodeMeta, fmt.Sprintf("the pack's needs are not a list of 1..=%d unique features", maxNeeds))
+	root, err := parseCanonical(text, 1)
+	if err != nil || root.kind != jsonArray || len(root.children) < 1 || len(root.children) > maxNeeds {
+		return invalid
+	}
+	seen := make(map[string]struct{}, len(root.children))
+	var missing []string
+	for _, item := range root.children {
+		if item.kind != jsonString || !isIdentifier(item.text) {
+			return invalid
+		}
+		if _, duplicate := seen[item.text]; duplicate {
+			return invalid
+		}
+		seen[item.text] = struct{}{}
+		if !slices.Contains(known, item.text) {
+			missing = append(missing, `"`+item.text+`"`)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	what := "the feature"
+	if len(missing) > 1 {
+		what = "the features"
+	}
+	return reject(CodeNeeds, fmt.Sprintf("the pack needs %s %s, which this reader does not know", what, strings.Join(missing, ", ")))
+}
+
+// checkNeeds refuses a pack that needs a feature this reader does not know,
+// before its schema and meta keys are checked: such a feature can bring
+// tables and keys the reader does not know either, and the feature explains
+// them. Only meta is read, and only when it is exactly this format's table
+// in a pack of this format and version; any other file has no needs here,
+// and the checks after this one refuse it.
+func checkNeeds(ctx context.Context, conn *sql.Conn) error {
+	application, err := pragmaInteger(ctx, conn, "application_id")
+	if err != nil {
+		return err
+	}
+	version, err := pragmaInteger(ctx, conn, "user_version")
+	if err != nil {
+		return err
+	}
+	if application != ApplicationID || version != UserVersion {
+		return nil
+	}
+	var expected string
+	for _, table := range schemaTables {
+		if table[0] == "meta" {
+			expected = table[1]
+		}
+	}
+	var named, exact int64
+	err = conn.QueryRowContext(ctx,
+		"SELECT count(*), count(*) FILTER (WHERE type = 'table' AND sql = ?1) "+
+			"FROM sqlite_schema WHERE name = 'meta'", expected,
+	).Scan(&named, &exact)
+	if err != nil {
+		return sqliteError(ctx, err)
+	}
+	if named != 1 || exact != 1 {
+		return nil
+	}
+	// The unary + keeps SQLite from looking the keys up in primary-key
+	// order, which a forged file need not keep: the rows found here are
+	// those readMeta counts.
+	var value sql.NullString
+	err = conn.QueryRowContext(ctx, fmt.Sprintf(
+		"SELECT %s FROM meta WHERE +key = ?2 "+
+			"AND EXISTS (SELECT 1 FROM meta WHERE +key = 'format' AND value = ?3)", boundedText("value", "?1")),
+		maxNeedsBytes, needsKey, Format,
+	).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return sqliteError(ctx, err)
+	}
+	// A value that is not text within the bound is empty here, which is
+	// not JSON.
+	return checkNeedsValue(value.String, features)
+}
+
+// checkIdentity checks the needs, schema, application ID, user version,
+// page size, free pages and meta of a pack before any other query runs.
 func checkIdentity(ctx context.Context, conn *sql.Conn) error {
+	if err := checkNeeds(ctx, conn); err != nil {
+		return err
+	}
 	// At most one row more than expected, each value bounded, is loaded.
 	rows, err := conn.QueryContext(ctx, fmt.Sprintf(
 		"SELECT %s, %s, %s FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY name LIMIT %d",
@@ -356,23 +465,26 @@ func checkIdentity(ctx context.Context, conn *sql.Conn) error {
 }
 
 // readMeta reads meta after checking, without loading any value, that it
-// holds exactly the format's keys with text values of bounded size.
+// holds exactly the format's keys, needsKey among them or not, with text
+// values of bounded size.
 func readMeta(ctx context.Context, conn *sql.Conn) (map[string]string, error) {
 	quoted := make([]string, len(metaKeys))
 	for i, key := range metaKeys {
 		quoted[i] = "'" + key + "'"
 	}
-	var total, known, oversized int64
+	var total, known, needs, oversized int64
 	err := conn.QueryRowContext(ctx, fmt.Sprintf(
-		"SELECT count(*), count(*) FILTER (WHERE key IN (%s)), "+
-			"count(*) FILTER (WHERE typeof(value) != 'text' OR octet_length(value) > CASE key WHEN 'profile' THEN ?1 ELSE ?2 END) "+
-			"FROM meta", strings.Join(quoted, ", ")),
-		maxDocumentBytes, maxMetaBytes,
-	).Scan(&total, &known, &oversized)
+		"SELECT count(*), count(*) FILTER (WHERE key IN (%[2]s)), "+
+			"count(*) FILTER (WHERE key = '%[1]s'), "+
+			"count(*) FILTER (WHERE typeof(value) != 'text' OR octet_length(value) > "+
+			"CASE key WHEN 'profile' THEN ?1 WHEN '%[1]s' THEN ?3 ELSE ?2 END) "+
+			"FROM meta", needsKey, strings.Join(quoted, ", ")),
+		maxDocumentBytes, maxMetaBytes, maxNeedsBytes,
+	).Scan(&total, &known, &needs, &oversized)
 	if err != nil {
 		return nil, sqliteError(ctx, err)
 	}
-	if total != int64(len(metaKeys)) || known != int64(len(metaKeys)) || oversized != 0 {
+	if known != int64(len(metaKeys)) || needs > 1 || total != known+needs || oversized != 0 {
 		return nil, reject(CodeMeta, "the pack's metadata is not that of "+Format)
 	}
 	rows, err := conn.QueryContext(ctx, "SELECT key, value FROM meta ORDER BY key")
@@ -395,6 +507,7 @@ func readMeta(ctx context.Context, conn *sql.Conn) (map[string]string, error) {
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, sqliteError(ctx, err)
 	}
+	delete(meta, needsKey) // checkNeeds has checked it
 	if len(meta) != len(metaKeys) {
 		return nil, reject(CodeMeta, "the pack's metadata is not that of "+Format)
 	}

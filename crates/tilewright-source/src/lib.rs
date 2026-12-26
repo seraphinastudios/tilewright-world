@@ -78,6 +78,14 @@ pub const CHUNK_SIZE: u16 = 32;
 /// Most ground layers a profile may declare.
 pub const MAXIMUM_GROUND_LAYERS: usize = 8;
 
+/// The features beyond format 1.0 that this toolkit reads: the names a
+/// world's `needs` may list (`docs/spec/FORMAT.md` section 4.1). Version
+/// 1.0 defines none.
+pub const FEATURES: &[&str] = &[];
+
+/// Most features a world's `needs` may list.
+pub const MAXIMUM_NEEDS: usize = 64;
+
 /// Largest `layer_height` a profile may declare. A stacked elevation,
 /// `layer × layer_height + height + z`, then stays within the format's
 /// integer range for every 32-bit layer, height and `z`.
@@ -130,6 +138,7 @@ impl Default for LoadOptions {
 /// ```
 #[derive(Clone, Debug)]
 pub struct World {
+    needs: Vec<String>,
     profile: Profile,
     planes: BTreeMap<String, Plane>,
     definitions: BTreeMap<(String, String), Definition>,
@@ -147,6 +156,7 @@ impl PartialEq for World {
         // Every field is named, so a new one must be compared or skipped
         // here on purpose.
         let Self {
+            needs,
             profile,
             planes,
             definitions,
@@ -155,7 +165,8 @@ impl PartialEq for World {
             files,
             limits: _,
         } = self;
-        *profile == other.profile
+        *needs == other.needs
+            && *profile == other.profile
             && *planes == other.planes
             && *definitions == other.definitions
             && *object_uids == other.object_uids
@@ -165,6 +176,13 @@ impl PartialEq for World {
 }
 
 impl World {
+    /// The features beyond format 1.0 that the world uses, each one of
+    /// [`FEATURES`], in the order `world.jsonc` lists them.
+    #[must_use]
+    pub fn needs(&self) -> &[String] {
+        &self.needs
+    }
+
     #[must_use]
     pub const fn profile(&self) -> &Profile {
         &self.profile
@@ -877,9 +895,9 @@ fn load_tree(
     (references, mut reuse): (&mut schema::References, Option<&mut next::Reuse<'_>>),
     diagnostics: &mut Diagnostics,
 ) -> Option<World> {
-    let (manifest_path, plane_ids) = profile::read_manifest(tree, references, diagnostics)?;
+    let manifest = profile::read_manifest(tree, references, diagnostics)?;
     let (mut profile, transitions_path) =
-        profile::read_profile(tree, &manifest_path, references, diagnostics)?;
+        profile::read_profile(tree, &manifest.profile, references, diagnostics)?;
     let definitions = defs::read_definitions(tree, &profile, references, diagnostics);
     // A transitions document that fails has reported why, so the load
     // fails with it.
@@ -892,7 +910,7 @@ fn load_tree(
     for plane in plane::read_planes(
         tree,
         &profile,
-        &plane_ids,
+        &manifest.planes,
         (references, reuse.as_deref_mut()),
         diagnostics,
     ) {
@@ -903,6 +921,7 @@ fn load_tree(
         None => uid::index(&planes),
     };
     Some(World {
+        needs: manifest.needs,
         profile,
         planes,
         definitions,

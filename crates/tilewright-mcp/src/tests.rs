@@ -955,6 +955,29 @@ fn invalid_tree() -> tempfile::TempDir {
 }
 
 #[test]
+fn a_missing_feature_is_the_only_diagnostic_of_validate() {
+    let directory = tempfile::tempdir().unwrap();
+    copy_tree(&fixture("basic"), directory.path());
+    let path = directory.path().join("world.jsonc");
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(
+        &path,
+        text.replace(
+            "\"planes\":",
+            "\"needs\": [\"models\"], \"extra\": 1, \"planes\":",
+        ),
+    )
+    .unwrap();
+    let (_, document) = result(&mut ready(directory.path()), "validate", "{}");
+    let found = structured(&document);
+    assert_eq!(at(found, &["total"]).as_i64(), Some(1));
+    assert_eq!(
+        at(found, &["diagnostics", "0", "code"]).as_str(),
+        Some("source.needs")
+    );
+}
+
+#[test]
 fn a_tree_that_does_not_load_is_still_served() {
     let tree = invalid_tree();
     let mut server = ready(tree.path());
