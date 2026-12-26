@@ -276,6 +276,18 @@ func TestPacksServeConcurrentReads(t *testing.T) {
 	}
 }
 
+func TestAProfileHasTheTileLengthItSays(t *testing.T) {
+	for file, expected := range map[string]Projection{
+		"profile-tile-length.twpack":  {Kind: "top_down", TileSize: 32, TileLength: 30},
+		loadManifest(t).Valid[0].File: {Kind: "isometric", TileWidth: 48, TileHeight: 24},
+	} {
+		profile, err := openPack(t, filepath.Join(fixtures, file), Limits{}).Profile(context.Background())
+		if err != nil || profile.Projection != expected {
+			t.Errorf("%s: %+v (%v), expected %+v", file, profile.Projection, err, expected)
+		}
+	}
+}
+
 func TestZeroLimitsTakeTheDefaults(t *testing.T) {
 	limits := Limits{}.withDefaults()
 	if limits.MaxPackBytes != 8<<30 || limits.MaxDecodedBytes != 8<<30 {

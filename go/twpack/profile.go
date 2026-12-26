@@ -18,6 +18,10 @@ type Projection struct {
 	TileWidth  uint32
 	TileHeight uint32
 	TileSize   uint32
+	// TileLength is how many height units one side of a top_down tile is
+	// long, or 0 when the profile does not say. An isometric projection's
+	// follows from its tile sizes (docs/spec/FORMAT.md section 5.2).
+	TileLength uint32
 }
 
 // Profile is the stored game profile, checked as a full verification checks
@@ -116,8 +120,9 @@ func storedProfile(document, profileID, profileVersion string) (Profile, error) 
 }
 
 // storedProjection reads a projection a source profile can have:
-// isometric with tile_width and tile_height, or top_down with tile_size,
-// each an integer from 1 to 4,294,967,295, and no other keys.
+// isometric with tile_width and tile_height, or top_down with tile_size and
+// optionally tile_length, each an integer from 1 to 4,294,967,295, and no
+// other keys.
 func storedProjection(root *jsonValue) (Projection, bool) {
 	value, ok := root.get("projection")
 	if !ok || value.kind != jsonObject {
@@ -130,6 +135,9 @@ func storedProjection(root *jsonValue) (Projection, bool) {
 		sizes = []string{"tile_width", "tile_height"}
 	case "top_down":
 		sizes = []string{"tile_size"}
+		if _, ok := value.get("tile_length"); ok {
+			sizes = append(sizes, "tile_length")
+		}
 	default:
 		return Projection{}, false
 	}
@@ -149,6 +157,9 @@ func storedProjection(root *jsonValue) (Projection, bool) {
 		projection.TileWidth, projection.TileHeight = read[0], read[1]
 	} else {
 		projection.TileSize = read[0]
+		if len(read) > 1 {
+			projection.TileLength = read[1]
+		}
 	}
 	return projection, true
 }

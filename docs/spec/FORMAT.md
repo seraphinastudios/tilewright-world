@@ -136,7 +136,7 @@ transactions ([TRANSACTIONS.md](TRANSACTIONS.md)).
   "id": "example",
   "version": "1.0.0",
   "projection": {"kind": "isometric", "tile_width": 48, "tile_height": 24},
-  // or {"kind": "top_down", "tile_size": 32}
+  // or {"kind": "top_down", "tile_size": 32, "tile_length": 30}
   "render_layers": ["sys", "floor", "mask", "item", "item2", "wall", "living", "effect"],
   "ground_layers": ["floor", "mask"],
   "definition_types": {
@@ -152,7 +152,9 @@ transactions ([TRANSACTIONS.md](TRANSACTIONS.md)).
 
 - `version` is a string of at most 64 characters.
 - `projection` sets the default camera; consumers may switch per camera. Tile
-  sizes are integers from 1 to 4,294,967,295.
+  sizes are integers from 1 to 4,294,967,295. Section 5.2 says how long a
+  tile is in height units, which `tile_length` (optional) gives for a
+  `top_down` projection.
 - `render_layers` orders draw layers (1 to 65,534 unique identifiers); an
   object's `layer` names one of them.
 - `ground_layers` are the layers stored in terrain grids: at most 8, each a
@@ -246,6 +248,27 @@ of a chunk whose neighbouring chunk is missing or empty keeps its other
 edges; only the edges across into that chunk are not judged. Raising one
 tile of an empty chunk gives it content, and from then on all its tiles
 are judged, the others at height 0.
+
+### 5.2 Tile length
+
+A view with real depth, such as one that turns its camera, needs one scale
+for length and height: how many height units one side of a tile is long.
+
+- A `top_down` projection says it in `tile_length` (optional), an integer
+  from 1 to 4,294,967,295. Without it the length is not known: a tool cannot
+  show such a world with real depth, and says so.
+- An `isometric` projection already contains it, as its height units are
+  drawn in the scale of its tile sizes, one pixel each. The length is
+  `tile_width / sqrt(2) * sqrt(1 - (tile_height / tile_width)^2)`, which is
+  29.39 for tiles of 48 by 24. `tile_length` is an unknown key there.
+- When an isometric `tile_height` is not smaller than its `tile_width`, the
+  formula has no positive result, as no camera that shows heights draws such
+  tiles. The projection is valid, but its length is not known, as for a
+  `top_down` one without `tile_length`.
+
+The formula equals `sqrt((tile_width^2 - tile_height^2) / 2)`. Computed so,
+with the difference of the squares as an exact 64-bit unsigned integer, it
+gives the same double in every language.
 
 ## 6. Plane: `planes/<plane>/plane.jsonc`
 

@@ -995,6 +995,37 @@
       "verify": "pack.profile"
     },
     {
+      "file": "profile-tile-length.twpack",
+      "rule": "nothing: a top_down projection may have a tile_length",
+      "reads": [
+        {"op": "profile", "error": null}
+      ]
+    },
+    {
+      "file": "profile-tile-length-zero.twpack",
+      "rule": "the projection's tile_length is 0",
+      "reads": [
+        {"op": "profile", "error": "pack.profile"}
+      ],
+      "verify": "pack.profile"
+    },
+    {
+      "file": "profile-tile-length-float.twpack",
+      "rule": "the projection's tile_length is not an integer",
+      "reads": [
+        {"op": "profile", "error": "pack.profile"}
+      ],
+      "verify": "pack.profile"
+    },
+    {
+      "file": "profile-tile-length-isometric.twpack",
+      "rule": "an isometric projection has a tile_length",
+      "reads": [
+        {"op": "profile", "error": "pack.profile"}
+      ],
+      "verify": "pack.profile"
+    },
+    {
       "file": "chunk-encoding.twpack",
       "rule": "a chunk's encoding is not twc1+zstd",
       "reads": [

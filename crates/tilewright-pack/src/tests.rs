@@ -1374,6 +1374,30 @@ fn the_stored_projection_is_checked() {
     Pack::open(&copy).unwrap().verify().unwrap();
 }
 
+#[test]
+fn a_tile_length_compiles_and_reads_back() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/terrain");
+    let path = "profile/profile.jsonc";
+    let projection = "\"tile_size\": 32";
+    let text = std::fs::read_to_string(root.join(path)).unwrap();
+    assert!(text.contains(projection));
+    let edited = text.replace(projection, &format!("{projection}, \"tile_length\": 30"));
+    let world = tilewright_source::load_edited(
+        &root,
+        &tilewright_source::LoadOptions::default(),
+        &[(path.to_owned(), Some(edited))].into(),
+    )
+    .unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let pack = Pack::open(&write_pack(&world, directory.path()).unwrap().path).unwrap();
+    pack.verify().unwrap();
+    assert!(
+        pack.profile()
+            .unwrap()
+            .contains("{\"kind\":\"top_down\",\"tile_size\":32,\"tile_length\":30}")
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn paths_beginning_with_two_slashes_open() {

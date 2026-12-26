@@ -160,9 +160,13 @@ pub(crate) fn read_profile(
             }
         }
         Some("top_down") => {
-            reader.object(projection_value, &["kind", "tile_size"])?;
+            reader.object(projection_value, &["kind", "tile_size", "tile_length"])?;
             Projection::TopDown {
                 tile_size: reader.u32(reader.required(projection_value, "tile_size")?, 1)?,
+                tile_length: match projection_value.get("tile_length") {
+                    Some(value) => Some(reader.u32(value, 1)?),
+                    None => None,
+                },
             }
         }
         _ => {

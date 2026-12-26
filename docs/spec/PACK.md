@@ -241,9 +241,9 @@ A full verification also:
   profile, which lists 1 to 65,534 unique render layer identifiers and at
   most 8 unique ground layers, each a render layer other than `height` or
   `zone`, and has an `isometric` projection with `tile_width` and
-  `tile_height` or a `top_down` one with `tile_size`, each from 1 to
-  4,294,967,295, and a `layer_height`, if any, that is an integer from 1 to
-  65,535; a plane's `default_zone`, when present, must be a zone of the plane;
+  `tile_height` or a `top_down` one with `tile_size` and, if any,
+  `tile_length`, each an integer from 1 to 4,294,967,295, and no other keys,
+  and a `layer_height`, if any, that is an integer from 1 to 65,535; a plane's `default_zone`, when present, must be a zone of the plane;
 - checks that each stairwell document has the source format's shape (section
   10 of FORMAT.md): an ID that matches its row, at least two steps whose
   layers change by one in one direction and whose positions move at most one

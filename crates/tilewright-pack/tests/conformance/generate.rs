@@ -1281,6 +1281,39 @@ fn document_cases(base: &mut Base<'_>) {
             |path| sql(path, &change),
         );
     }
+    // The base pack is isometric, so every reader's handling of a tile
+    // length is pinned by copies whose projection is replaced.
+    let isometric = "{\"kind\":\"isometric\",\"tile_width\":48,\"tile_height\":24}";
+    for (name, rule, projection, error) in [
+        (
+            "profile-tile-length",
+            "nothing: a top_down projection may have a tile_length",
+            "{\"kind\":\"top_down\",\"tile_size\":32,\"tile_length\":30}",
+            None,
+        ),
+        (
+            "profile-tile-length-zero",
+            "the projection's tile_length is 0",
+            "{\"kind\":\"top_down\",\"tile_size\":32,\"tile_length\":0}",
+            Some(ErrorCode::Profile),
+        ),
+        (
+            "profile-tile-length-float",
+            "the projection's tile_length is not an integer",
+            "{\"kind\":\"top_down\",\"tile_size\":32,\"tile_length\":29.39}",
+            Some(ErrorCode::Profile),
+        ),
+        (
+            "profile-tile-length-isometric",
+            "an isometric projection has a tile_length",
+            "{\"kind\":\"isometric\",\"tile_width\":48,\"tile_height\":24,\"tile_length\":29}",
+            Some(ErrorCode::Profile),
+        ),
+    ] {
+        let mut case = Case::new(format!("{name}.twpack"), rule).read(profile_op(), error);
+        case.verify = error;
+        base.add(case, |path| sql(path, &profile(isometric, projection)));
+    }
 }
 
 /// A zstd frame of `record` at the compiler's level, with its content size
