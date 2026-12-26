@@ -1286,6 +1286,7 @@ fn document_cases(base: &mut Base<'_>) {
 
 /// Packs with a `needs` list. Format 1.0 defines no feature, so every name
 /// is one the readers do not know.
+#[allow(clippy::too_many_lines)]
 fn needs_cases(base: &mut Base<'_>) {
     let needs = |value: &str| format!("INSERT INTO meta VALUES ('needs', '{value}')");
     let names = |count: usize| {

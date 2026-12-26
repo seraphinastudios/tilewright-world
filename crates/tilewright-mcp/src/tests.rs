@@ -955,6 +955,7 @@ fn invalid_tree() -> tempfile::TempDir {
 }
 
 #[test]
+#[allow(clippy::disallowed_methods)]
 fn a_missing_feature_is_the_only_diagnostic_of_validate() {
     let directory = tempfile::tempdir().unwrap();
     copy_tree(&fixture("basic"), directory.path());
