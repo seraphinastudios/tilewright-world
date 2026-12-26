@@ -361,6 +361,18 @@ chunk's objects in list order, each followed by its inventory entries in
 the same order, before the next object. In the example above, the chest is
 index 3 and its coin index 4.
 
+The format gives an object no direction: which way it faces is a field of the
+game, declared in the profile's schemas under a name the game chooses. An
+integer from 0 to 255 is recommended, in steps of 1/256 of a full turn measured
+on the tile grid, not on the screen: 0 faces smaller `y`, 64 larger `x`, 128
+larger `y` and 192 smaller `x` (N, E, S and W of section 13). So objects can
+stand at many angles, and tools that know the field read it alike. What an
+object without the field does is the game's to say.
+
+A footprint does not turn. It is taken as the prototype gives it, whatever
+direction a field names: a bench that covers two tiles along `x` and one that
+covers two along `y` are two prototypes.
+
 Object uids:
 
 - `uid` names one object for good, so that saves, scripts and tools can
