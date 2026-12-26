@@ -88,17 +88,13 @@ pub(crate) fn read_manifest(
     let reader = Reader::new(&source, diagnostics);
     // Another format is not this one's to interpret, so only its `format`
     // is reported.
-    let other = reader
-        .root()
-        .get("format")
-        .is_some_and(|format| format.as_str() != Some(MANIFEST_FORMAT));
-    let needs = if other {
-        Vec::new()
-    } else {
-        read_needs(&reader, reader.root(), FEATURES)?
-    };
+    let has_format = reader.root().get("format").is_some();
+    if has_format && !reader.format(reader.root(), MANIFEST_FORMAT) {
+        return None;
+    }
+    let needs = read_needs(&reader, reader.root(), FEATURES)?;
     let root = reader.object(reader.root(), &["format", "needs", "profile", "planes"])?;
-    let format_ok = reader.format(root, MANIFEST_FORMAT);
+    reader.required(root, "format");
     let profile_value = reader.required(root, "profile")?;
     let profile = reader.string(profile_value)?;
     if !is_jsonc_path(profile) {
@@ -128,7 +124,7 @@ pub(crate) fn read_manifest(
             value.span(),
         ));
     }
-    format_ok.then(|| Manifest {
+    has_format.then(|| Manifest {
         needs,
         profile: profile.to_owned(),
         planes,

@@ -1384,12 +1384,53 @@ fn needs_cases(base: &mut Base<'_>) {
             format!("{models}; PRAGMA user_version = 3"),
             ErrorCode::Identity,
         ),
+        (
+            "other-application",
+            "the application ID is not TWP1, and such a file's needs are not this format's to read",
+            format!("{models}; PRAGMA application_id = 1"),
+            ErrorCode::Identity,
+        ),
+        (
+            "other-format",
+            "meta names another pack format, whose needs are not this format's to read",
+            format!("{models}; UPDATE meta SET value = 'tilewright.pack/2' WHERE key = 'format'"),
+            ErrorCode::Meta,
+        ),
+        (
+            "view",
+            "meta is a view that lists needs, which a reader never runs",
+            "DROP TABLE meta; CREATE VIEW meta AS SELECT 'format' AS key, \
+             'tilewright.pack/1' AS value UNION ALL SELECT 'needs', '[\"models\"]'"
+                .to_owned(),
+            ErrorCode::Schema,
+        ),
     ] {
         base.add(
             Case::new(format!("open-needs-{name}.twpack"), rule).open(code),
             |path| sql(path, &change),
         );
     }
+    base.add(
+        Case::new(
+            "open-needs-order.twpack",
+            "meta's rows are out of key order, so that a lookup by key does not find the needs",
+        )
+        .open(ErrorCode::Needs),
+        |path| {
+            sql(path, "INSERT INTO meta VALUES ('zzzzz', '[\"models\"]')");
+            bytes(path, |data| {
+                let from = b"zzzzz[\"models\"]";
+                let mut rows = data
+                    .windows(from.len())
+                    .enumerate()
+                    .filter(|(_, bytes)| bytes == from)
+                    .map(|(at, _)| at);
+                let at = rows.next().unwrap();
+                assert_eq!(rows.next(), None);
+                data[at..at + 5].copy_from_slice(b"needs");
+            });
+        },
+    );
 }
 
 /// A zstd frame of `record` at the compiler's level, with its content size

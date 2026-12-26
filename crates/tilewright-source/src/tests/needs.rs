@@ -123,8 +123,9 @@ fn a_missing_format_does_not_hide_a_need_but_another_format_does() {
         copy.path(),
         "world.jsonc",
         format,
-        "\"format\": \"tilewright.world/2\",",
+        "\"format\": \"tilewright.world/2\", \"worlds\": {},",
     );
+    edit(copy.path(), "world.jsonc", "\"profile\":", "\"profiles\":");
     assert_eq!(only(copy.path()).code, "shape.format");
 }
 

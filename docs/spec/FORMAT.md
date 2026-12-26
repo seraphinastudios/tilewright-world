@@ -150,7 +150,8 @@ A later 1.x version of this format can add a *feature*, which has a name
   reader does not know, it stops with one `source.needs` diagnostic that
   names all of them. So a world with keys or documents that a feature brings
   is reported as needing that feature, not as a list of unknown keys. A
-  malformed list also stops the reader, with that problem alone.
+  malformed list also stops the reader, with that problem alone, and so does
+  another `format`, as `shape.format`.
 - The compiled pack carries the same list ([PACK.md](PACK.md) section 1), and
   pack readers refuse an unknown name the same way.
 
@@ -776,5 +777,7 @@ A 1.x version never:
 So a reader of any 1.x version reads every world whose `needs` it knows, and
 refuses every other one by naming what it lacks. The same rules hold for
 the pack ([PACK.md](PACK.md)), where a feature may also bring tables and
-`meta` keys. What these rules do not allow needs a version 2, with other
-`format` values.
+`meta` keys. A 1.x pack keeps the `application_id`, the `user_version` and
+the exact `meta` table of version 1.0, because a reader finds `needs` through
+them: only `needs` announces what a feature changes in a pack. What these
+rules do not allow needs a version 2, with other `format` values.

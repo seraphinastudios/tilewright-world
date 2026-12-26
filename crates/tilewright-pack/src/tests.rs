@@ -2219,22 +2219,3 @@ fn a_pack_has_needs_only_when_its_world_has() {
         pack.verify().unwrap();
     }
 }
-
-/// A forged file may keep `meta`'s rows out of key order, where a lookup by
-/// key does not find a row that a scan does.
-#[test]
-fn needs_out_of_key_order_are_still_found() {
-    let (_directory, copy) = tampered(
-        "order.twpack",
-        "INSERT INTO meta VALUES ('zzzzz', '[\"models\"]')",
-    );
-    let mut bytes = std::fs::read(&copy).unwrap();
-    let from = b"zzzzz[\"models\"]";
-    let at: Vec<usize> = (0..bytes.len() - from.len())
-        .filter(|start| bytes[*start..].starts_with(from))
-        .collect();
-    assert_eq!(at.len(), 1);
-    bytes[at[0]..at[0] + 5].copy_from_slice(b"needs");
-    std::fs::write(&copy, bytes).unwrap();
-    assert_eq!(Pack::open(&copy).err().unwrap().code(), ErrorCode::Needs);
-}

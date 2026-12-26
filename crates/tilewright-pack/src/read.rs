@@ -1898,7 +1898,8 @@ fn check_needs(connection: &Connection) -> Result<(), Error> {
     // those `read_meta` counts.
     let mut statement = connection.prepare(&format!(
         "SELECT {} FROM meta WHERE +key = ?2 \
-         AND EXISTS (SELECT 1 FROM meta WHERE +key = 'format' AND value = ?3)",
+         AND EXISTS (SELECT 1 FROM meta WHERE +key = 'format' AND {} = ?3)",
+        bounded_text("value"),
         bounded_text("value")
     ))?;
     let mut rows = statement.query(params![bound(MAXIMUM_NEEDS_BYTES), NEEDS_KEY, FORMAT])?;

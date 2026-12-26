@@ -486,6 +486,26 @@
       "open": "pack.identity"
     },
     {
+      "file": "open-needs-other-application.twpack",
+      "rule": "the application ID is not TWP1, and such a file's needs are not this format's to read",
+      "open": "pack.identity"
+    },
+    {
+      "file": "open-needs-other-format.twpack",
+      "rule": "meta names another pack format, whose needs are not this format's to read",
+      "open": "pack.meta"
+    },
+    {
+      "file": "open-needs-view.twpack",
+      "rule": "meta is a view that lists needs, which a reader never runs",
+      "open": "pack.schema"
+    },
+    {
+      "file": "open-needs-order.twpack",
+      "rule": "meta's rows are out of key order, so that a lookup by key does not find the needs",
+      "open": "pack.needs"
+    },
+    {
       "file": "open-trailing-byte.twpack",
       "rule": "one byte follows the last page",
       "open": "pack.file_length"

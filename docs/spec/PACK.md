@@ -13,7 +13,9 @@ transaction, inserting rows in primary-key order, runs `VACUUM`, which leaves
 no free pages, verifies the result as section 3 describes, and writes the
 serialized database. The file uses `page_size = 4096`,
 `application_id = 0x54575031` (`"TWP1"`) and `user_version = 2`. Version 2
-added object uids: the `object_uids` table and version 2 chunk records.
+added object uids: the `object_uids` table and version 2 chunk records. From
+the freeze of format 1.0 on, a feature does not raise it (FORMAT.md section
+15).
 
 ## 1. Tables
 

@@ -23,6 +23,7 @@ impl CodeName for ErrorCode {
 
 /// Stable diagnostic codes. JSONC syntax errors use the parser's own codes.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum Code {
     /// A file could not be read.
     Io,

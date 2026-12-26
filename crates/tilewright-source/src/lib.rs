@@ -81,6 +81,8 @@ pub const MAXIMUM_GROUND_LAYERS: usize = 8;
 /// The features beyond format 1.0 that this toolkit reads: the names a
 /// world's `needs` may list (`docs/spec/FORMAT.md` section 4.1). Version
 /// 1.0 defines none.
+// No world with a name loads while this is empty, so the change that adds
+// the first name tests the way from its source tree to its pack.
 pub const FEATURES: &[&str] = &[];
 
 /// Most features a world's `needs` may list.

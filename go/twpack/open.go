@@ -373,8 +373,8 @@ func checkNeeds(ctx context.Context, conn *sql.Conn) error {
 	// those readMeta counts.
 	var value sql.NullString
 	err = conn.QueryRowContext(ctx, fmt.Sprintf(
-		"SELECT %s FROM meta WHERE +key = ?2 "+
-			"AND EXISTS (SELECT 1 FROM meta WHERE +key = 'format' AND value = ?3)", boundedText("value", "?1")),
+		"SELECT %[1]s FROM meta WHERE +key = ?2 "+
+			"AND EXISTS (SELECT 1 FROM meta WHERE +key = 'format' AND %[1]s = ?3)", boundedText("value", "?1")),
 		maxNeedsBytes, needsKey, Format,
 	).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
