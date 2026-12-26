@@ -1298,6 +1298,12 @@ fn document_cases(base: &mut Base<'_>) {
             Some(ErrorCode::Profile),
         ),
         (
+            "profile-tile-length-large",
+            "the projection's tile_length is over 4,294,967,295",
+            "{\"kind\":\"top_down\",\"tile_size\":32,\"tile_length\":4294967296}",
+            Some(ErrorCode::Profile),
+        ),
+        (
             "profile-tile-length-float",
             "the projection's tile_length is not an integer",
             "{\"kind\":\"top_down\",\"tile_size\":32,\"tile_length\":29.39}",

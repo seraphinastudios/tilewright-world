@@ -1010,6 +1010,14 @@
       "verify": "pack.profile"
     },
     {
+      "file": "profile-tile-length-large.twpack",
+      "rule": "the projection's tile_length is over 4,294,967,295",
+      "reads": [
+        {"op": "profile", "error": "pack.profile"}
+      ],
+      "verify": "pack.profile"
+    },
+    {
       "file": "profile-tile-length-float.twpack",
       "rule": "the projection's tile_length is not an integer",
       "reads": [
