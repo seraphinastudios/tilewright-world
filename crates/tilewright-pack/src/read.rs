@@ -347,22 +347,26 @@ fn stored_document(text: Option<String>, what: &str, code: ErrorCode) -> Result<
 
 /// Whether a stored profile's `projection` is one a source profile can
 /// have: `isometric` with `tile_width` and `tile_height`, or `top_down` with
-/// `tile_size`, each an integer from 1 to `u32::MAX`, and no other keys.
+/// `tile_size` and optionally `tile_length`, each an integer from 1 to
+/// `u32::MAX`, and no other keys.
 fn projection_ok(profile: &Document) -> bool {
     let Some(members) = profile.root().get("projection").and_then(Value::as_object) else {
         return false;
     };
-    let keys: BTreeSet<&str> = members.iter().map(|member| member.key.as_str()).collect();
     let sizes: &[&str] = match members
         .iter()
         .find(|member| member.key == "kind")
         .and_then(|member| member.value.as_str())
     {
         Some("isometric") => &["tile_width", "tile_height"],
+        Some("top_down") if members.iter().any(|member| member.key == "tile_length") => {
+            &["tile_size", "tile_length"]
+        }
         Some("top_down") => &["tile_size"],
         _ => return false,
     };
-    keys.len() == sizes.len() + 1
+    // The parser refuses duplicate keys, so the count leaves no other key.
+    members.len() == sizes.len() + 1
         && sizes.iter().all(|size| {
             members
                 .iter()

@@ -5,7 +5,7 @@ Every pack reader runs these fixtures: the Rust reader in
 file and from its bytes, the Go reader in `go/twpack/conformance_test.go`,
 and the WebAssembly reader, the Rust reader compiled for the browser, in
 `packages/tilewright-pack/test/conformance.test.js`. They are the content pack compiled from
-`fixtures/basic`, named by its digest, and broken copies of it. Each broken
+`fixtures/basic`, named by its digest, and changed copies of it. Each broken
 copy breaks one rule of [PACK.md](../../docs/spec/PACK.md) section 3, and
 `manifest.json` gives the error code ([PACK.md](../../docs/spec/PACK.md)
 section 4) that opening, single reads and full verification must report.
@@ -40,7 +40,8 @@ changes is a reader change.
   definition row, every `object_uids` row, and for each chunk its palette
   as strings, its object count (inventories included) and the SHA-256 of
   its rendering (below).
-- `cases`: one object per broken pack:
+- `cases`: one object per broken pack, or per changed copy that readers must
+  accept, whose `rule` says that it breaks nothing:
   - `file` and `rule`, what the copy breaks;
   - `open_limits`: `max_pack_bytes` to open with, when not the default;
   - `open`: the code opening fails with, or absent when it succeeds;

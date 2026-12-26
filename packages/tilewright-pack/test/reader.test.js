@@ -221,6 +221,12 @@ test("integers past 2^53 are bigints, others numbers", async () => {
   }
 });
 
+test("a profile has the tile length it says", async () => {
+  const pack = openPack(await fixture("profile-tile-length.twpack"));
+  assert.deepEqual(JSON.parse(pack.profile()).projection, { kind: "top_down", tile_size: 32, tile_length: 30 });
+  pack.close();
+});
+
 test("listings read a page at a time from the last key", async () => {
   await initialize(module);
   const pack = openPack(valid);

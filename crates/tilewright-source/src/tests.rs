@@ -1073,6 +1073,89 @@ fn layer_height_has_its_documented_range() {
     assert_eq!(found, ["shape.identifier", "shape.range"]);
 }
 
+#[test]
+fn tile_length_has_its_documented_range_and_place() {
+    const PROFILE: &str = "profile/profile.jsonc";
+    const ISOMETRIC: &str = "{\"kind\": \"isometric\", \"tile_width\": 48, \"tile_height\": 24}";
+    let with = |projection: &str| {
+        let copy = workspace();
+        edit(copy.path(), PROFILE, ISOMETRIC, projection);
+        copy
+    };
+    let top_down = |length: &str| {
+        with(&format!(
+            "{{\"kind\": \"top_down\", \"tile_size\": 32{length}}}"
+        ))
+    };
+    for (length, expected) in [
+        ("", None),
+        (", \"tile_length\": 1", Some(1)),
+        (", \"tile_length\": 30", Some(30)),
+        (", \"tile_length\": 4294967295", Some(u32::MAX)),
+    ] {
+        let world = load(top_down(length).path()).expect("in range");
+        let projection = world.profile().projection;
+        assert_eq!(
+            projection,
+            Projection::TopDown {
+                tile_size: 32,
+                tile_length: expected
+            }
+        );
+        assert_eq!(projection.tile_length(), expected.map(f64::from));
+    }
+    for (value, code) in [
+        ("0", "shape.range"),
+        ("4294967296", "shape.range"),
+        ("-30", "shape.range"),
+        ("29.39", "shape.type"),
+        ("30.0", "shape.type"),
+        ("\"30\"", "shape.type"),
+        ("null", "shape.type"),
+    ] {
+        let copy = top_down(&format!(", \"tile_length\": {value}"));
+        assert_eq!(codes(copy.path()), [(code, PROFILE.to_owned())], "{value}");
+    }
+    // An isometric projection already says it.
+    let copy = with(
+        "{\"kind\": \"isometric\", \"tile_width\": 48, \"tile_height\": 24, \"tile_length\": 29}",
+    );
+    assert_eq!(
+        codes(copy.path()),
+        [("shape.unknown_key", PROFILE.to_owned())]
+    );
+}
+
+#[test]
+fn an_isometric_projection_has_a_tile_length_when_it_is_wider_than_tall() {
+    let length = |tile_width, tile_height| {
+        Projection::Isometric {
+            tile_width,
+            tile_height,
+        }
+        .tile_length()
+    };
+    // Exactly the double nearest the square root of 864.
+    assert_eq!(length(48, 24), Some(864_f64.sqrt()));
+    // The form the format states first gives the same, but for rounding.
+    for (width, height) in [(48, 24), (64, 32), (3, 1), (1000, 999), (u32::MAX, 1)] {
+        let (w, h) = (f64::from(width), f64::from(height));
+        let stated = w / 2_f64.sqrt() * (1.0 - (h / w).powi(2)).sqrt();
+        let found = length(width, height).unwrap();
+        assert!(
+            (found - stated).abs() <= stated * 1e-9,
+            "{width}x{height}: {found} is not {stated}"
+        );
+    }
+    // The shortest there is, and the widest tiles without overflow.
+    assert_eq!(length(2, 1), Some(1.5_f64.sqrt()));
+    assert!(length(u32::MAX, u32::MAX - 1).is_some_and(|length| length > 0.0));
+    // Nothing follows from tiles as tall as wide, or taller.
+    for (width, height) in [(24, 24), (24, 48), (1, u32::MAX), (u32::MAX, u32::MAX)] {
+        assert_eq!(length(width, height), None, "{width}x{height}");
+    }
+}
+
 const STAIRWELLS: &str = "planes/vault/stairwells.jsonc";
 
 /// A copy of the fixture whose vault has these stairwell entries.

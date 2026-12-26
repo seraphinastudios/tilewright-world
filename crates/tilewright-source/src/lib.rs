@@ -273,8 +273,49 @@ impl Profile {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Projection {
-    Isometric { tile_width: u32, tile_height: u32 },
-    TopDown { tile_size: u32 },
+    Isometric {
+        tile_width: u32,
+        tile_height: u32,
+    },
+    TopDown {
+        tile_size: u32,
+        /// How many height units one side of a tile is long, when the
+        /// profile says; see [`Projection::tile_length`].
+        tile_length: Option<u32>,
+    },
+}
+
+impl Projection {
+    /// How many height units one side of a tile is long
+    /// (`docs/spec/FORMAT.md` section 5.2), the scale a view with real
+    /// depth needs: what a top-down projection's `tile_length` says, or
+    /// what follows from an isometric one's tile sizes. `None` when the
+    /// projection does not tell: a top-down one without `tile_length`, or
+    /// an isometric one whose `tile_height` is not smaller than its
+    /// `tile_width`.
+    #[must_use]
+    pub fn tile_length(self) -> Option<f64> {
+        match self {
+            Self::Isometric {
+                tile_width,
+                tile_height,
+            } => {
+                let (width, height) = (u64::from(tile_width), u64::from(tile_height));
+                // The squares are exact, so only the conversion and the
+                // root round.
+                let difference = (width * width)
+                    .checked_sub(height * height)
+                    .filter(|difference| *difference != 0)?;
+                #[expect(
+                    clippy::cast_precision_loss,
+                    reason = "rounding to the nearest double is what the format says"
+                )]
+                let squared = difference as f64 / 2.0;
+                Some(squared.sqrt())
+            }
+            Self::TopDown { tile_length, .. } => tile_length.map(f64::from),
+        }
+    }
 }
 
 /// The profile's movement limits, which the reference rule of
