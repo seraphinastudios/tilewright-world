@@ -335,6 +335,16 @@ chunk's objects in list order, each followed by its inventory entries in
 the same order, before the next object. In the example above, the chest is
 index 3 and its coin index 4.
 
+The format has no direction of its own: which way an object faces is a field
+of the game, declared in the profile's schemas. A whole number from 0 to 255
+for a full turn is recommended, with 0 towards smaller `y`, 64 towards larger
+`x`, 128 towards larger `y` and 192 towards smaller `x`, so that objects can
+stand at any angle and tools read it the same way.
+
+A footprint does not turn. It is taken as the prototype gives it, whatever
+direction a field names; a bench that stands the other way round is another
+prototype.
+
 Object uids:
 
 - `uid` names one object for good, so that saves, scripts and tools can
