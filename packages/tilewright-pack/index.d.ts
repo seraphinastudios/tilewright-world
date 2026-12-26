@@ -14,6 +14,7 @@ export type PackErrorCode =
   | "pack.identity"
   | "pack.free_pages"
   | "pack.meta"
+  | "pack.needs"
   | "pack.profile"
   | "pack.string"
   | "pack.string_ids"

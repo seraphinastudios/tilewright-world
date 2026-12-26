@@ -4,7 +4,7 @@
 //! Deterministic compilation of a validated world into a pack.
 
 use crate::{
-    APPLICATION_ID, Error, FORMAT, Pack, SCHEMA, USER_VERSION,
+    APPLICATION_ID, Error, FORMAT, NEEDS_KEY, Pack, SCHEMA, USER_VERSION,
     chunk::{
         CHUNK_ENCODING, ChunkData, FieldRecord, MAXIMUM_DEPTH, MAXIMUM_RECORD_BYTES, ObjectRecord,
         PortalRecord, encode_chunk,
@@ -574,6 +574,44 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     })
 }
 
+/// The `needs` meta value of a world that needs these features: their names
+/// as a canonical JSON array, in the world's order. `None` when it needs
+/// none, as its pack then has no such key.
+pub(crate) fn needs_value(needs: &[String]) -> Result<Option<String>, Error> {
+    if needs.is_empty() {
+        return Ok(None);
+    }
+    // An identifier has no character that JSON escapes.
+    let names = needs
+        .iter()
+        .map(|name| Ok(format!("\"{}\"", identifier(name)?)))
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(Some(format!("[{}]", names.join(","))))
+}
+
+/// Inserts the `meta` rows, in primary-key order.
+fn insert_meta(connection: &Connection, world: &World) -> Result<(), Error> {
+    let profile = world.profile();
+    let digest = hex(&world.source_digest());
+    let needs = needs_value(world.needs())?;
+    let mut meta = connection.prepare("INSERT INTO meta (key, value) VALUES (?1, ?2)")?;
+    for (key, value) in [
+        ("chunk_encoding", Some(CHUNK_ENCODING)),
+        ("compiler", Some(COMPILER)),
+        ("format", Some(FORMAT)),
+        (NEEDS_KEY, needs.as_deref()),
+        ("profile", Some(document(&profile.canonical)?)),
+        ("profile_id", Some(profile.id.as_str())),
+        ("profile_version", Some(profile.version.as_str())),
+        ("source_digest", Some(digest.as_str())),
+    ] {
+        if let Some(value) = value {
+            meta.execute(params![key, value])?;
+        }
+    }
+    Ok(())
+}
+
 /// Compiles a world into pack bytes. The same world and compiler version
 /// always produce the same bytes.
 ///
@@ -592,20 +630,7 @@ pub fn compile(world: &World) -> Result<Vec<u8>, Error> {
     ))?;
     connection.execute_batch("BEGIN")?;
     {
-        let profile = world.profile();
-        let digest = hex(&world.source_digest());
-        let mut meta = connection.prepare("INSERT INTO meta (key, value) VALUES (?1, ?2)")?;
-        for (key, value) in [
-            ("chunk_encoding", CHUNK_ENCODING),
-            ("compiler", COMPILER),
-            ("format", FORMAT),
-            ("profile", document(&profile.canonical)?),
-            ("profile_id", profile.id.as_str()),
-            ("profile_version", profile.version.as_str()),
-            ("source_digest", digest.as_str()),
-        ] {
-            meta.execute(params![key, value])?;
-        }
+        insert_meta(&connection, world)?;
         let mut insert = connection.prepare("INSERT INTO strings (id, value) VALUES (?1, ?2)")?;
         let mut by_id: Vec<(&u32, &&str)> =
             strings.0.iter().map(|(value, id)| (id, value)).collect();

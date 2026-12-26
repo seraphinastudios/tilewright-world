@@ -35,6 +35,8 @@ const (
 	CodeFreePages Code = "pack.free_pages"
 	// CodeMeta: meta does not hold exactly the format's keys and values.
 	CodeMeta Code = "pack.meta"
+	// CodeNeeds: the pack needs a feature this reader does not know.
+	CodeNeeds Code = "pack.needs"
 	// CodeProfile: the stored profile is invalid or disagrees with meta.
 	CodeProfile Code = "pack.profile"
 	// CodeString: a string is not UTF-8 text of at most 1 MiB without NUL.
@@ -86,8 +88,8 @@ const (
 func Codes() []Code {
 	return []Code{
 		CodeIO, CodeSQLite, CodeNotAFile, CodeTooLarge, CodeFileLength,
-		CodeSchema, CodeIdentity, CodeFreePages, CodeMeta, CodeProfile,
-		CodeString, CodeStringIDs, CodePlane, CodeZone, CodeAnchor,
+		CodeSchema, CodeIdentity, CodeFreePages, CodeMeta, CodeNeeds,
+		CodeProfile, CodeString, CodeStringIDs, CodePlane, CodeZone, CodeAnchor,
 		CodeStairwell, CodeStairwellStep, CodeDefinition, CodeChunk,
 		CodeChunkEncoding, CodeChunkData, CodeChunkRecord, CodeReference,
 		CodeObjectUID, CodeIntegrity, CodeDigest, CodeDecodeBudget,

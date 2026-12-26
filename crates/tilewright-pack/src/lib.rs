@@ -41,7 +41,8 @@ pub const APPLICATION_ID: i32 = 0x5457_5031;
 /// SQLite `user_version` of a pack of this format.
 pub const USER_VERSION: i32 = 2;
 
-/// Every `meta` key, in byte order. A pack has exactly these.
+/// Every `meta` key a pack always has, in byte order. A pack has exactly
+/// these, and [`NEEDS_KEY`] when its world needs features beyond format 1.0.
 pub const META_KEYS: [&str; 7] = [
     "chunk_encoding",
     "compiler",
@@ -51,6 +52,11 @@ pub const META_KEYS: [&str; 7] = [
     "profile_version",
     "source_digest",
 ];
+
+/// The `meta` key that lists the features a pack's world needs, as a
+/// canonical JSON array of their names. A pack whose world needs none does
+/// not have it.
+pub const NEEDS_KEY: &str = "needs";
 
 /// The pack tables, by name, exactly as created.
 pub const SCHEMA_TABLES: [(&str, &str); 10] = [
@@ -173,6 +179,8 @@ pub enum ErrorCode {
     FreePages,
     /// `meta` does not hold exactly the format's keys and values.
     Meta,
+    /// The pack needs a feature this reader does not know.
+    Needs,
     /// The stored profile is invalid or disagrees with `meta`.
     Profile,
     /// A string is not UTF-8 text of at most 1 MiB without NUL.
@@ -220,7 +228,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, in declaration order.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::Io,
         Self::Sqlite,
         Self::NotAFile,
@@ -230,6 +238,7 @@ impl ErrorCode {
         Self::Identity,
         Self::FreePages,
         Self::Meta,
+        Self::Needs,
         Self::Profile,
         Self::String,
         Self::StringIds,
@@ -264,6 +273,7 @@ impl ErrorCode {
             Self::Identity => "pack.identity",
             Self::FreePages => "pack.free_pages",
             Self::Meta => "pack.meta",
+            Self::Needs => "pack.needs",
             Self::Profile => "pack.profile",
             Self::String => "pack.string",
             Self::StringIds => "pack.string_ids",

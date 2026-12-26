@@ -97,7 +97,8 @@ comments. Everything else follows RFC 8259, plus these rules:
   schema is an error, except below an explicit `"custom"` object whose keys
   are reviewed, domain-qualified namespaces. `custom` is allowed only where
   this spec says so (the profile, planes, objects, zones, stairwells and
-  definitions), so that compiling never drops it.
+  definitions), so that compiling never drops it. A world that uses keys of
+  a later 1.x version says so in its manifest's `needs` (section 4.1).
 
 Parsers enforce these limits while reading, not after building a tree:
 
@@ -127,6 +128,32 @@ transactions ([TRANSACTIONS.md](TRANSACTIONS.md)).
   "planes": ["overworld", "creation"]
 }
 ```
+
+`planes` lists the plane IDs, each once. `needs` (optional) lists the
+features beyond version 1.0 that the world uses, as section 4.1 says.
+
+### 4.1 Needed features
+
+A later 1.x version of this format can add a *feature*, which has a name
+(section 15). A world that uses one lists the name:
+
+```jsonc
+  "needs": ["example_feature"],
+```
+
+- Names are identifiers (section 2), each listed once, at most 64. The order
+  has no meaning, and an empty list says what no list says. Version 1.0
+  defines no names, so a reader of 1.0 accepts only an empty list.
+- A reader reads `needs` as soon as `world.jsonc` has parsed under section 3
+  and its `format` is not another one, before it checks anything else: not
+  its other keys, and no other document. When the list names features the
+  reader does not know, it stops with one `source.needs` diagnostic that
+  names all of them. So a world with keys or documents that a feature brings
+  is reported as needing that feature, not as a list of unknown keys. A
+  malformed list also stops the reader, with that problem alone, and so does
+  another `format`, as `shape.format`.
+- The compiled pack carries the same list ([PACK.md](PACK.md) section 1), and
+  pack readers refuse an unknown name the same way.
 
 ## 5. Game profile: `profile/profile.jsonc`
 
@@ -743,9 +770,37 @@ state (10,000 by default in the reference loader); past it they report one
 | `jsonc.*` | Syntax and limit errors of section 3. |
 | `source.io`, `source.encoding`, `source.budget` | Unreadable, non-UTF-8, or more files, bytes or problems than the validator allows. |
 | `source.symlink`, `source.unexpected_file`, `source.missing_file` | The file layout of section 2. |
+| `source.needs` | The world needs a feature the validator does not know (section 4.1). It is then the only problem reported. |
 | `source.path`, `source.name_mismatch` | A path in a document, or a file name that disagrees with its content. |
 | `shape.format`, `shape.unknown_key`, `shape.missing_key`, `shape.type`, `shape.range`, `shape.identifier` | Document shape. |
 | `ref.duplicate`, `ref.unresolved`, `ref.cycle` | Identity and references. |
 | `grid.invalid` | Terrain grid structure. |
 | `stairwell.step` | A stairwell step that is not on the layer next to the step before it, in the stairwell's direction, or is more than one tile from it on an axis. |
 | `stairwell.overlap` | A tile that holds steps of two stairwells. |
+
+## 15. Compatibility
+
+These rules hold from the freeze of format 1.0 on. Until then, the status
+at the top of this document applies.
+
+A 1.x version keeps the `format` values of version 1, and may:
+
+- add an optional key, an optional value of an existing key, or an optional
+  document, always together with a feature name. A world that uses the
+  addition lists the name in `needs` (section 4.1), and using it without the
+  name is an error in the version that adds it too. A world that does not
+  use it stays a 1.0 world, and every 1.x reader reads it.
+
+A 1.x version never:
+
+- gives an existing key another meaning;
+- removes a key;
+- makes an optional key required.
+
+So a reader of any 1.x version reads every world whose `needs` it knows, and
+refuses every other one by naming what it lacks. The same rules hold for
+the pack ([PACK.md](PACK.md)), where a feature may also bring tables and
+`meta` keys. A 1.x pack keeps the `application_id`, the `user_version` and
+the exact `meta` table of version 1.0, because a reader finds `needs` through
+them: only `needs` announces what a feature changes in a pack. What these
+rules do not allow needs a version 2, with other `format` values.

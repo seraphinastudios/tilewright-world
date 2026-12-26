@@ -13,7 +13,9 @@ transaction, inserting rows in primary-key order, runs `VACUUM`, which leaves
 no free pages, verifies the result as section 3 describes, and writes the
 serialized database. The file uses `page_size = 4096`,
 `application_id = 0x54575031` (`"TWP1"`) and `user_version = 2`. Version 2
-added object uids: the `object_uids` table and version 2 chunk records.
+added object uids: the `object_uids` table and version 2 chunk records. From
+the freeze of format 1.0 on, a feature does not raise it (FORMAT.md section
+15).
 
 ## 1. Tables
 
@@ -33,13 +35,14 @@ CREATE TABLE definitions (type TEXT NOT NULL, id TEXT NOT NULL, document TEXT NO
 CREATE TABLE object_uids (uid TEXT PRIMARY KEY, plane TEXT NOT NULL, layer INTEGER NOT NULL, cx INTEGER NOT NULL, cy INTEGER NOT NULL, object INTEGER NOT NULL) WITHOUT ROWID;
 ```
 
-`meta` holds exactly:
+`meta` holds exactly these keys, of which only `needs` can be absent:
 
 | Key | Value |
 | --- | --- |
 | `chunk_encoding` | `twc1+zstd` |
 | `compiler` | The compiler's name and version, such as `tilewright-pack 0.2.0`. |
 | `format` | `tilewright.pack/1` |
+| `needs` | The features the world needs (FORMAT.md section 4.1): the manifest's list as canonical JSON, such as `["example_feature"]`, 1 to 64 unique identifiers in source order. A pack whose world needs none, whether the manifest has no list or an empty one, does not have the key. |
 | `profile` | The profile document as canonical JSON, including its `layer_height`. |
 | `profile_id`, `profile_version` | From the profile. |
 | `source_digest` | Lowercase hex SHA-256 over every source file read: for each path in byte order, the UTF-8 relative path, a zero byte, the file length as little-endian `u64`, and the SHA-256 of the file. |
@@ -139,10 +142,20 @@ loading it, and never load a whole table into memory. Readers:
   string and its header bytes 18 and 19, the file format write and read
   versions, are not both 1, a rollback journal's. SQLite opens a WAL
   database (2) from an immutable file but not from a copy in memory;
+- reject a file that needs a feature the reader does not know, naming all
+  such features in one error, before the checks of the next point: a feature
+  can bring tables and `meta` keys of its own, and its name says more than
+  that they are unknown. A reader takes `needs` from a file whose
+  `application_id`, `user_version` and `meta.format` are this format's and
+  whose `meta` table is exactly section 1's, and otherwise leaves the file to
+  the next point. Readers from before `needs` refuse a pack that has the key
+  when they open it, with `pack.meta`, or with `pack.schema` if the feature
+  also changes the schema;
 - reject the file unless its schema is exactly section 1, its
   `application_id` is `"TWP1"`, its `user_version` is 2, and `meta` holds
-  exactly the keys of section 1, as text of at most 64 MiB for `profile` and
-  1 KiB for the others, names this format and encoding, and has a lowercase
+  exactly the keys of section 1, as text of at most 64 MiB for `profile`,
+  8,385 bytes for `needs` (64 names of 128 characters) and 1 KiB for the
+  others, names this format and encoding, and has a lowercase
   hex `source_digest`, its pages are 4096 bytes, it has no free pages
   (`freelist_count = 0`), and the file is exactly its pages: its length is
   `page_count × 4096`, with nothing, not even a sparse hole, after the last
@@ -287,6 +300,7 @@ fails with, and every reader in this repository runs them.
 | `pack.identity` | The `application_id`, `user_version` or page size is not the format's, or the SQLite header's file format versions are not 1. |
 | `pack.free_pages` | The pack has free pages. |
 | `pack.meta` | `meta` does not hold exactly the keys and values of section 1. |
+| `pack.needs` | The pack needs a feature the reader does not know. |
 | `pack.profile` | The stored profile is invalid or disagrees with `meta`. |
 | `pack.string` | A string is not UTF-8 text of at most 1 MiB without NUL. |
 | `pack.string_ids` | String IDs are not `1..=count` in byte order of their values. |

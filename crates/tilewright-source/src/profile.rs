@@ -5,7 +5,8 @@
 
 use crate::diagnostic::Diagnostics;
 use crate::{
-    Code, MAXIMUM_GROUND_LAYERS, MAXIMUM_LAYER_HEIGHT, Movement, Profile, Projection,
+    Code, FEATURES, MAXIMUM_GROUND_LAYERS, MAXIMUM_LAYER_HEIGHT, MAXIMUM_NEEDS, Movement, Profile,
+    Projection,
     files::{Tree, is_jsonc_path},
     index::{Holder, Role, Site, Target},
     read::Reader,
@@ -15,18 +16,85 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
-use tilewright_jsonc::Span;
+use tilewright_jsonc::{Span, Value};
 
-/// Reads `world.jsonc`: the profile path and the plane list.
+/// The `format` of `world.jsonc`.
+const MANIFEST_FORMAT: &str = "tilewright.world/1";
+
+/// What `world.jsonc` says.
+pub(crate) struct Manifest {
+    pub needs: Vec<String>,
+    /// The profile's path.
+    pub profile: String,
+    /// The plane IDs.
+    pub planes: Vec<String>,
+}
+
+/// Reads the features the manifest says the world needs, each of which
+/// must be one of `known`. All that are not are one diagnostic, so a
+/// reader from before a feature says what it lacks. `None` when the list
+/// has a problem, which is reported.
+fn read_needs<'a>(reader: &Reader<'a>, root: &'a Value, known: &[&str]) -> Option<Vec<String>> {
+    let Some(value) = root.get("needs") else {
+        return Some(Vec::new());
+    };
+    // The list's length is capped before its entries are checked, which
+    // bounds the diagnostic too.
+    if value
+        .as_array()
+        .is_some_and(|items| items.len() > MAXIMUM_NEEDS)
+    {
+        reader.report(
+            value.span(),
+            Code::Range,
+            format!("at most {MAXIMUM_NEEDS} needed features"),
+        );
+        return None;
+    }
+    let needs = reader.identifiers(value)?;
+    let missing: Vec<String> = needs
+        .iter()
+        .filter(|name| !known.contains(&name.as_str()))
+        .map(|name| format!("\"{name}\""))
+        .collect();
+    if missing.is_empty() {
+        return Some(needs);
+    }
+    reader.report(
+        value.span(),
+        Code::Needs,
+        format!(
+            "the world needs {} {}, which this version does not know",
+            if missing.len() == 1 {
+                "the feature"
+            } else {
+                "the features"
+            },
+            missing.join(", ")
+        ),
+    );
+    None
+}
+
+/// Reads `world.jsonc`. What the world needs is read before anything else
+/// is checked: a feature this version does not know can bring keys and
+/// documents it does not know either, and the feature explains them.
 pub(crate) fn read_manifest(
     tree: &mut Tree<'_>,
     references: &References,
     diagnostics: &mut Diagnostics,
-) -> Option<(String, Vec<String>)> {
+) -> Option<Manifest> {
     let source = tree.document("world.jsonc")?;
     let reader = Reader::new(&source, diagnostics);
-    let root = reader.object(reader.root(), &["format", "profile", "planes"])?;
-    let format_ok = reader.format(root, "tilewright.world/1");
+    // Another format is not this one's to interpret, so only its `format`
+    // is reported.
+    let has_format = reader.root().get("format").is_some();
+    if has_format && !reader.format(reader.root(), MANIFEST_FORMAT) {
+        return None;
+    }
+    let needs = read_needs(&reader, reader.root(), FEATURES)?;
+    let root = reader.object(reader.root(), &["format", "needs", "profile", "planes"])?;
+    reader.required(root, "format");
     let profile_value = reader.required(root, "profile")?;
     let profile = reader.string(profile_value)?;
     if !is_jsonc_path(profile) {
@@ -56,7 +124,11 @@ pub(crate) fn read_manifest(
             value.span(),
         ));
     }
-    format_ok.then(|| (profile.to_owned(), planes))
+    has_format.then(|| Manifest {
+        needs,
+        profile: profile.to_owned(),
+        planes,
+    })
 }
 
 /// Whether every reference field of `schema` targets a declared definition
@@ -210,7 +282,7 @@ pub(crate) fn read_profile(
         let span = ground_value
             .as_array()
             .and_then(|items| items.get(index))
-            .map_or(ground_value.span(), tilewright_jsonc::Value::span);
+            .map_or(ground_value.span(), Value::span);
         // A ground layer must be a render layer, and not one whose name a
         // chunk's terrain keeps for its other grids; one message says both.
         let resolves = references.check(&reader.site(
@@ -409,4 +481,43 @@ pub(crate) fn read_profile(
         canonical,
     };
     ok.then_some((profile, transitions))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Diagnostics, Reader, read_needs};
+    use crate::{Diagnostic, files::Source};
+    use tilewright_jsonc::{Document, Limits};
+
+    /// The needs of a manifest with this `needs` value, for a reader that
+    /// knows `known`, and what is reported.
+    fn needs(value: &str, known: &[&str]) -> (Option<Vec<String>>, Vec<Diagnostic>) {
+        let source = Source {
+            path: "world.jsonc".to_owned(),
+            document: Document::parse(format!("{{\"needs\": {value}}}"), &Limits::default())
+                .unwrap(),
+        };
+        let mut diagnostics = Diagnostics::new(10);
+        let reader = Reader::new(&source, &mut diagnostics);
+        let needs = read_needs(&reader, reader.root(), known);
+        drop(reader);
+        (needs, diagnostics.finish())
+    }
+
+    #[test]
+    fn known_needs_are_kept_in_order_and_the_others_are_one_diagnostic() {
+        let known = ["b", "a", "c"];
+        let (kept, reported) = needs("[\"a\", \"b\"]", &known);
+        assert_eq!(kept.unwrap(), ["a", "b"]);
+        assert_eq!(reported, []);
+
+        let (kept, reported) = needs("[\"x\", \"a\", \"y\"]", &known);
+        assert_eq!(kept, None);
+        assert_eq!(reported.len(), 1);
+        assert_eq!(reported[0].code, "source.needs");
+        assert_eq!(
+            reported[0].message,
+            "the world needs the features \"x\", \"y\", which this version does not know"
+        );
+    }
 }

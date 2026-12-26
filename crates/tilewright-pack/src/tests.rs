@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 use super::{
-    ChunkData, FieldRecord, ObjectRecord, Pack, Page, PortalRecord, VerifyLimits, compile,
-    decode_chunk, decode_record, encode_chunk, encode_record, write_pack,
+    ChunkData, ErrorCode, FieldRecord, ObjectRecord, Pack, Page, PortalRecord, VerifyLimits,
+    compile, decode_chunk, decode_record, encode_chunk, encode_record, write_pack,
 };
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
@@ -2194,4 +2194,52 @@ fn compile_checks_transitions_against_the_profile() {
     assert!(error.to_string().contains("ground layers"), "{error}");
     profile.transitions = None;
     check_transitions(&profile).unwrap();
+}
+
+#[test]
+fn needs_are_written_and_checked_as_one_list() {
+    use super::{Error, compile::needs_value, read::check_needs_value};
+    let list =
+        |names: &[&str]| -> Vec<String> { names.iter().map(|name| (*name).to_owned()).collect() };
+    assert_eq!(needs_value(&[]).unwrap(), None);
+    assert!(needs_value(&list(&["Models"])).is_err());
+    let value = needs_value(&list(&["models", "light"])).unwrap();
+    assert_eq!(value.as_deref(), Some("[\"models\",\"light\"]"));
+    let check = |known: &[&str]| check_needs_value(value.as_deref(), known);
+    check(&["light", "models"]).unwrap();
+    for (known, message) in [
+        (
+            &["models"][..],
+            "the pack needs the feature \"light\", which this reader does not know",
+        ),
+        (
+            &[],
+            "the pack needs the features \"models\", \"light\", which this reader does not know",
+        ),
+    ] {
+        let error = check(known).unwrap_err();
+        assert!(matches!(&error, Error::Rejected(ErrorCode::Needs, _)));
+        assert_eq!(error.to_string(), message);
+    }
+}
+
+#[test]
+fn a_pack_has_needs_only_when_its_world_has() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = "world.jsonc";
+    let text = std::fs::read_to_string(fixture().join(path)).unwrap();
+    let edited = text.replace("\"planes\":", "\"needs\": [], \"planes\":");
+    assert_ne!(edited, text);
+    let empty = tilewright_source::load_edited(
+        &fixture(),
+        &tilewright_source::LoadOptions::default(),
+        &[(path.to_owned(), Some(edited))].into(),
+    )
+    .unwrap();
+    for world in [world(), empty] {
+        let written = write_pack(&world, directory.path()).unwrap();
+        let pack = Pack::open(&written.path).unwrap();
+        assert_eq!(pack.meta("needs").unwrap(), None);
+        pack.verify().unwrap();
+    }
 }

@@ -10,6 +10,7 @@
     "pack.identity",
     "pack.free_pages",
     "pack.meta",
+    "pack.needs",
     "pack.profile",
     "pack.string",
     "pack.string_ids",
@@ -430,6 +431,79 @@
       "file": "open-meta-utf8.twpack",
       "rule": "a meta value is text that is not UTF-8",
       "open": "pack.meta"
+    },
+    {
+      "file": "open-needs-unknown.twpack",
+      "rule": "the pack needs a feature the reader does not know",
+      "open": "pack.needs"
+    },
+    {
+      "file": "open-needs-unknown-brings.twpack",
+      "rule": "the pack needs two features the reader does not know, which bring a table and a meta key",
+      "open": "pack.needs"
+    },
+    {
+      "file": "open-needs-most.twpack",
+      "rule": "the pack needs 64 features with names of 128 characters",
+      "open": "pack.needs"
+    },
+    {
+      "file": "open-needs-many.twpack",
+      "rule": "the needs list more than 64 features",
+      "open": "pack.meta"
+    },
+    {
+      "file": "open-needs-many-short.twpack",
+      "rule": "the needs list more than 64 features, in fewer bytes than 64 can take",
+      "open": "pack.meta"
+    },
+    {
+      "file": "open-needs-empty.twpack",
+      "rule": "the needs are an empty list, which a pack leaves out",
+      "open": "pack.meta"
+    },
+    {
+      "file": "open-needs-space.twpack",
+      "rule": "the needs are not canonical: they have a space",
+      "open": "pack.meta"
+    },
+    {"file": "open-needs-twice.twpack", "rule": "the needs list a feature twice", "open": "pack.meta"},
+    {
+      "file": "open-needs-name.twpack",
+      "rule": "the needs list a name that is not an identifier",
+      "open": "pack.meta"
+    },
+    {"file": "open-needs-object.twpack", "rule": "the needs are not a list", "open": "pack.meta"},
+    {"file": "open-needs-blob.twpack", "rule": "the needs are a blob", "open": "pack.meta"},
+    {
+      "file": "open-needs-utf8.twpack",
+      "rule": "the needs are text that is not UTF-8",
+      "open": "pack.meta"
+    },
+    {
+      "file": "open-needs-other-version.twpack",
+      "rule": "the user version is 3, whose needs are not this format's to read",
+      "open": "pack.identity"
+    },
+    {
+      "file": "open-needs-other-application.twpack",
+      "rule": "the application ID is not TWP1, and such a file's needs are not this format's to read",
+      "open": "pack.identity"
+    },
+    {
+      "file": "open-needs-other-format.twpack",
+      "rule": "meta names another pack format, whose needs are not this format's to read",
+      "open": "pack.meta"
+    },
+    {
+      "file": "open-needs-view.twpack",
+      "rule": "meta is a view that lists needs, which a reader never runs",
+      "open": "pack.schema"
+    },
+    {
+      "file": "open-needs-order.twpack",
+      "rule": "meta's rows are out of key order, so that a lookup by key does not find the needs",
+      "open": "pack.needs"
     },
     {
       "file": "open-trailing-byte.twpack",

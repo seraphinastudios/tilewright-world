@@ -460,6 +460,7 @@ fn open_cases(base: &mut Base<'_>, length: u64) {
             |path| sql(path, change),
         );
     }
+    needs_cases(base);
     base.add(
         Case::new(
             "open-trailing-byte.twpack",
@@ -1320,6 +1321,155 @@ fn document_cases(base: &mut Base<'_>) {
         case.verify = error;
         base.add(case, |path| sql(path, &profile(isometric, projection)));
     }
+}
+
+/// Packs with a `needs` list. Format 1.0 defines no feature, so every name
+/// is one the readers do not know.
+#[allow(clippy::too_many_lines)]
+fn needs_cases(base: &mut Base<'_>) {
+    let needs = |value: &str| format!("INSERT INTO meta VALUES ('needs', '{value}')");
+    let names = |count: usize| {
+        let names: Vec<String> = (0..count)
+            .map(|index| format!("\"{index:0>128}\""))
+            .collect();
+        format!("[{}]", names.join(","))
+    };
+    let models = needs("[\"models\"]");
+    for (name, rule, change, code) in [
+        (
+            "unknown",
+            "the pack needs a feature the reader does not know",
+            models.clone(),
+            ErrorCode::Needs,
+        ),
+        (
+            "unknown-brings",
+            "the pack needs two features the reader does not know, which bring a table and a meta key",
+            format!(
+                "{}; INSERT INTO meta VALUES ('models', 'x'); CREATE TABLE a_models (id TEXT)",
+                needs("[\"models\",\"light\"]")
+            ),
+            ErrorCode::Needs,
+        ),
+        (
+            "most",
+            "the pack needs 64 features with names of 128 characters",
+            needs(&names(64)),
+            ErrorCode::Needs,
+        ),
+        (
+            "many",
+            "the needs list more than 64 features",
+            needs(&names(65)),
+            ErrorCode::Meta,
+        ),
+        (
+            "many-short",
+            "the needs list more than 64 features, in fewer bytes than 64 can take",
+            needs(&format!(
+                "[{}]",
+                (0..65)
+                    .map(|index| format!("\"{index}\""))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            )),
+            ErrorCode::Meta,
+        ),
+        (
+            "empty",
+            "the needs are an empty list, which a pack leaves out",
+            needs("[]"),
+            ErrorCode::Meta,
+        ),
+        (
+            "space",
+            "the needs are not canonical: they have a space",
+            needs("[\"models\", \"light\"]"),
+            ErrorCode::Meta,
+        ),
+        (
+            "twice",
+            "the needs list a feature twice",
+            needs("[\"models\",\"models\"]"),
+            ErrorCode::Meta,
+        ),
+        (
+            "name",
+            "the needs list a name that is not an identifier",
+            needs("[\"Models\"]"),
+            ErrorCode::Meta,
+        ),
+        (
+            "object",
+            "the needs are not a list",
+            needs("{\"models\":1}"),
+            ErrorCode::Meta,
+        ),
+        (
+            "blob",
+            "the needs are a blob",
+            "INSERT INTO meta VALUES ('needs', CAST('[\"models\"]' AS BLOB))".to_owned(),
+            ErrorCode::Meta,
+        ),
+        (
+            "utf8",
+            "the needs are text that is not UTF-8",
+            "INSERT INTO meta VALUES ('needs', CAST(x'5b22ff225d' AS TEXT))".to_owned(),
+            ErrorCode::Meta,
+        ),
+        (
+            "other-version",
+            "the user version is 3, whose needs are not this format's to read",
+            format!("{models}; PRAGMA user_version = 3"),
+            ErrorCode::Identity,
+        ),
+        (
+            "other-application",
+            "the application ID is not TWP1, and such a file's needs are not this format's to read",
+            format!("{models}; PRAGMA application_id = 1"),
+            ErrorCode::Identity,
+        ),
+        (
+            "other-format",
+            "meta names another pack format, whose needs are not this format's to read",
+            format!("{models}; UPDATE meta SET value = 'tilewright.pack/2' WHERE key = 'format'"),
+            ErrorCode::Meta,
+        ),
+        (
+            "view",
+            "meta is a view that lists needs, which a reader never runs",
+            "DROP TABLE meta; CREATE VIEW meta AS SELECT 'format' AS key, \
+             'tilewright.pack/1' AS value UNION ALL SELECT 'needs', '[\"models\"]'"
+                .to_owned(),
+            ErrorCode::Schema,
+        ),
+    ] {
+        base.add(
+            Case::new(format!("open-needs-{name}.twpack"), rule).open(code),
+            |path| sql(path, &change),
+        );
+    }
+    base.add(
+        Case::new(
+            "open-needs-order.twpack",
+            "meta's rows are out of key order, so that a lookup by key does not find the needs",
+        )
+        .open(ErrorCode::Needs),
+        |path| {
+            sql(path, "INSERT INTO meta VALUES ('zzzzz', '[\"models\"]')");
+            bytes(path, |data| {
+                let from = b"zzzzz[\"models\"]";
+                let mut rows = data
+                    .windows(from.len())
+                    .enumerate()
+                    .filter(|(_, bytes)| bytes == from)
+                    .map(|(at, _)| at);
+                let at = rows.next().unwrap();
+                assert_eq!(rows.next(), None);
+                data[at..at + 5].copy_from_slice(b"needs");
+            });
+        },
+    );
 }
 
 /// A zstd frame of `record` at the compiler's level, with its content size

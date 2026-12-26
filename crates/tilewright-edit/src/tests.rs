@@ -447,6 +447,47 @@ fn documents_are_edited_by_path_and_identity() {
 }
 
 #[test]
+fn a_manifests_needs_are_kept_and_a_missing_feature_is_refused() {
+    let tree = copy();
+    let root = tree.path();
+    let planes = "\"planes\": [\"overworld\", \"vault\"]";
+    let needs = "\"needs\": [ /* none yet */ ]";
+    let manifest = read(root, "world.jsonc").replace(planes, &format!("{needs},\n  {planes}"));
+    fs::write(root.join("world.jsonc"), &manifest).unwrap();
+    // Editing the manifest's other members leaves the list as it is.
+    let tx = transaction(
+        r#"{"op": "insert", "path": "world.jsonc", "pointer": ["planes", 2], "value": "attic"},
+    {"op": "document.create", "path": "planes/attic/plane.jsonc", "document": {"format": "tilewright.plane/1", "id": "attic", "kind": "shared", "chunk_size": 32}}"#,
+    );
+    let after = round_trip(root, &tx);
+    assert_eq!(
+        String::from_utf8(after["world.jsonc"].clone()).unwrap(),
+        manifest.replace("\"vault\"]", "\"vault\", \"attic\"]")
+    );
+
+    // An edit cannot make the world need what this version does not know.
+    let tx = transaction(
+        r#"{"op": "set", "path": "world.jsonc", "pointer": ["needs"], "value": ["models"]}"#,
+    );
+    let found = problems(root, &tx);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(has(&found, "source.needs", "\"models\""));
+
+    // Nor is a world edited that already does.
+    fs::write(
+        root.join("world.jsonc"),
+        manifest.replace("[ /* none yet */ ]", "[\"models\"]"),
+    )
+    .unwrap();
+    let tx = transaction(
+        r#"{"op": "set", "path": "planes/overworld/plane.jsonc", "pointer": ["title"], "value": "x"}"#,
+    );
+    let found = problems(root, &tx);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(has(&found, "source.needs", "\"models\""));
+}
+
+#[test]
 fn comments_and_untouched_bytes_are_kept() {
     let tree = copy();
     let root = tree.path();

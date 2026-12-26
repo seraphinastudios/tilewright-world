@@ -850,6 +850,28 @@ fn allowlist_files_are_bounded_utf8() {
 }
 
 #[test]
+fn a_side_that_needs_a_missing_feature_does_not_load() {
+    let needing = |needs: &str| {
+        Copy::new().edit(
+            "world.jsonc",
+            "\"planes\":",
+            &format!("\"needs\": {needs}, \"planes\":"),
+        )
+    };
+    match load(&needing("[\"models\"]").root()) {
+        Err(Error::Source(diagnostics)) => {
+            assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+            assert_eq!(diagnostics[0].code, "source.needs");
+        }
+        other => panic!("{other:?}"),
+    }
+    // A list that names nothing changes no ID.
+    let (old, new) = (Copy::new().source(), needing("[]"));
+    assert_eq!(old.ids, new.source().ids);
+    assert_eq!(old.ids, new.pack().ids);
+}
+
+#[test]
 fn malformed_sides_do_not_load() {
     let directory = tempfile::tempdir().unwrap();
     match load(&directory.path().join("missing")) {

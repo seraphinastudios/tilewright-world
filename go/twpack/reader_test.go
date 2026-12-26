@@ -373,3 +373,31 @@ func TestChunkKeysKeepEveryTileInRange(t *testing.T) {
 		}
 	}
 }
+
+func TestNeedsAreCheckedAgainstTheKnownFeatures(t *testing.T) {
+	value := `["models","light"]`
+	if err := checkNeedsValue(value, []string{"light", "models"}); err != nil {
+		t.Errorf("known features: %v", err)
+	}
+	for _, c := range []struct {
+		known   []string
+		message string
+	}{
+		{[]string{"models"}, `the pack needs the feature "light", which this reader does not know`},
+		{nil, `the pack needs the features "models", "light", which this reader does not know`},
+	} {
+		err := checkNeedsValue(value, c.known)
+		expectCode(t, "a missing feature", err, CodeNeeds)
+		if err.Error() != c.message {
+			t.Errorf("%q, expected %q", err, c.message)
+		}
+	}
+}
+
+func TestAMissingFeatureIsNamedWhenAPackIsOpened(t *testing.T) {
+	_, err := Open(context.Background(), filepath.Join(fixtures, "open-needs-unknown-brings.twpack"), Limits{})
+	expectCode(t, "a pack with needs", err, CodeNeeds)
+	if !strings.Contains(err.Error(), `"models", "light"`) {
+		t.Errorf("%q does not name the features", err)
+	}
+}
