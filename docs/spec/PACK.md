@@ -147,7 +147,8 @@ loading it, and never load a whole table into memory. Readers:
   `application_id`, `user_version` and `meta.format` are this format's and
   whose `meta` table is exactly section 1's, and otherwise leaves the file to
   the next point. Readers from before `needs` refuse a pack that has the key
-  with `pack.meta`, when they open it;
+  when they open it, with `pack.meta`, or with `pack.schema` if the feature
+  also changes the schema;
 - reject the file unless its schema is exactly section 1, its
   `application_id` is `"TWP1"`, its `user_version` is 2, and `meta` holds
   exactly the keys of section 1, as text of at most 64 MiB for `profile`,
