@@ -27,6 +27,12 @@ use tilewright_source::{
 /// The `compiler` meta value.
 pub const COMPILER: &str = concat!("tilewright-pack ", env!("CARGO_PKG_VERSION"));
 
+/// The most bytes that the variants of a world's objects may add to its chunk
+/// records, over all chunks (`docs/spec/PACK.md` section 2). The source holds
+/// a variant once, however many objects have it, so its size does not bound
+/// them.
+const MAXIMUM_VARIANT_BYTES: usize = 1024 * 1024 * 1024;
+
 /// Interned strings: IDs start at 1 in byte order of the values; 0 means
 /// "none" wherever an ID is optional.
 /// The strings are borrowed from the world, and each is checked against its
@@ -79,6 +85,7 @@ pub(crate) fn document(value: &str) -> Result<&str, Error> {
 impl<'w> Strings<'w> {
     pub(crate) fn collect(world: &'w World) -> Result<Self, Error> {
         let mut values: BTreeSet<&'w str> = BTreeSet::new();
+        let mut added = 0_usize;
         for (id, plane) in world.planes() {
             if plane.chunk_size != CHUNK_SIZE {
                 return Err(Error::Invalid(format!(
@@ -86,15 +93,35 @@ impl<'w> Strings<'w> {
                     plane.chunk_size
                 )));
             }
-            for chunk in plane.chunks.values() {
+            for (key, chunk) in &plane.chunks {
                 check_chunk_shape(chunk, world.profile().ground_layers.len())?;
                 for grid in chunk.ground.iter().chain([&chunk.zones]) {
                     grid_values(&mut values, grid)?;
                 }
-                let mut stack: Vec<&Object> = chunk.objects.iter().collect();
-                while let Some(object) = stack.pop() {
+                // An inventory entry stands where the object that holds it
+                // does.
+                let mut stack: Vec<(&Object, [i64; 2])> = chunk
+                    .objects
+                    .iter()
+                    .map(|object| Ok((object, object_tile(object, *key)?)))
+                    .collect::<Result<_, Error>>()?;
+                while let Some((object, tile)) = stack.pop() {
                     values.insert(identifier(&object.proto)?);
-                    for (name, value) in &object.fields {
+                    let fields = world.object_fields(object, key.0, tile);
+                    // The object's own come first, then its variant's.
+                    added = fields
+                        .iter()
+                        .skip(object.fields.len())
+                        .fold(added, |total, (_, value)| {
+                            total.saturating_add(field_size(value))
+                        });
+                    if added > MAXIMUM_VARIANT_BYTES {
+                        return Err(Error::Invalid(
+                            "the variants of the world's objects add more than 1 GiB of fields"
+                                .into(),
+                        ));
+                    }
+                    for (name, value) in fields {
                         values.insert(field_name(name)?);
                         if let FieldValue::String(value) = value {
                             values.insert(text(value)?);
@@ -114,7 +141,7 @@ impl<'w> Strings<'w> {
                         }
                         Some(Portal::Location { plane: None, .. }) | None => {}
                     }
-                    stack.extend(&object.inventory);
+                    stack.extend(object.inventory.iter().map(|item| (item, tile)));
                 }
             }
         }
@@ -252,8 +279,40 @@ pub(crate) fn check_chunk_shape(chunk: &Chunk, ground_layers: usize) -> Result<(
     }
 }
 
-/// The bytes an object's own part of a record takes, inventory excluded.
-fn encoded_size(object: &Object) -> usize {
+fn record_too_large() -> Error {
+    Error::Invalid(
+        "the chunk's record exceeds 16 MiB, with the fields its objects' variants add".into(),
+    )
+}
+
+/// The tile of a chunk's top-level object, in plane coordinates.
+fn object_tile(object: &Object, (_, cx, cy): (i32, i64, i64)) -> Result<[i64; 2], Error> {
+    let size = i64::from(CHUNK_SIZE);
+    let along = |chunk: i64, at: u16| chunk.checked_mul(size)?.checked_add(i64::from(at));
+    object
+        .at
+        .filter(|at| at.iter().all(|at| *at < CHUNK_SIZE))
+        .and_then(|[x, y]| Some([along(cx, x)?, along(cy, y)?]))
+        .ok_or_else(misplaced)
+}
+
+fn misplaced() -> Error {
+    Error::Invalid("top-level objects need a tile in their chunk; inventory entries none".into())
+}
+
+/// The bytes a field takes in a record: its name, its tag and its value.
+fn field_size(value: &FieldValue) -> usize {
+    match value {
+        FieldValue::Null | FieldValue::Bool(_) => 5,
+        FieldValue::Integer(_) | FieldValue::Number(_) => 13,
+        FieldValue::String(_) => 9,
+        FieldValue::Json(text) => text.len().saturating_add(9),
+    }
+}
+
+/// The bytes an object's own part of a record takes, inventory excluded,
+/// with `fields`, its field overrides and its variant's.
+fn encoded_size(object: &Object, fields: &[(&str, &FieldValue)]) -> usize {
     let uid = object
         .uid
         .as_ref()
@@ -263,16 +322,11 @@ fn encoded_size(object: &Object) -> usize {
         Some(Portal::Anchor { .. }) => 9,
         None => 0,
     };
-    let fields = if object.fields.is_empty() {
+    let fields = if fields.is_empty() {
         0
     } else {
-        object.fields.iter().fold(2_usize, |total, (_, value)| {
-            total.saturating_add(match value {
-                FieldValue::Null | FieldValue::Bool(_) => 5,
-                FieldValue::Integer(_) | FieldValue::Number(_) => 13,
-                FieldValue::String(_) => 9,
-                FieldValue::Json(text) => text.len().saturating_add(9),
-            })
+        fields.iter().fold(2_usize, |total, (_, value)| {
+            total.saturating_add(field_size(value))
         })
     };
     let custom = object
@@ -288,9 +342,12 @@ fn encoded_size(object: &Object) -> usize {
 
 /// Builds an object record. `depth` is the object's inventory depth and
 /// `budget` the bytes left in the chunk's record; the model is public, so
-/// its bounds are checked here rather than assumed.
+/// its bounds are checked here rather than assumed. `world` and `place`,
+/// the layer and tile of the object that is on a tile, give the fields its
+/// variant sets, which the record holds like its own.
 pub(crate) fn object_record(
     object: &Object,
+    (world, place): (&World, (i32, [i64; 2])),
     layers: &Layers<'_>,
     strings: &Strings<'_>,
     depth: usize,
@@ -301,23 +358,19 @@ pub(crate) fn object_record(
             "inventories nest more than {MAXIMUM_DEPTH} deep"
         )));
     }
+    let resolved = world.object_fields(object, place.0, place.1);
     *budget = budget
-        .checked_sub(encoded_size(object))
-        .ok_or_else(|| Error::Invalid("a chunk's record exceeds 16 MiB".into()))?;
+        .checked_sub(encoded_size(object, &resolved))
+        .ok_or_else(record_too_large)?;
     let chunk_size = CHUNK_SIZE;
-    let outside = || {
-        Error::Invalid(
-            "top-level objects need a tile in their chunk; inventory entries none".into(),
-        )
-    };
     let tile = match (object.at, depth) {
         (Some([x, y]), 0) if x < chunk_size && y < chunk_size => Some(
             y.checked_mul(chunk_size)
                 .and_then(|row| row.checked_add(x))
-                .ok_or_else(outside)?,
+                .ok_or_else(misplaced)?,
         ),
         (None, 1..) => None,
-        _ => return Err(outside()),
+        _ => return Err(misplaced()),
     };
     let layer = match &object.layer {
         Some(name) => layers
@@ -348,8 +401,8 @@ pub(crate) fn object_record(
         }),
         None => None,
     };
-    let mut fields = Vec::with_capacity(object.fields.len());
-    for (name, value) in &object.fields {
+    let mut fields = Vec::with_capacity(resolved.len());
+    for (name, value) in resolved {
         let record = match value {
             FieldValue::Null => FieldRecord::Null,
             FieldValue::Bool(flag) => FieldRecord::Bool(*flag),
@@ -363,7 +416,7 @@ pub(crate) fn object_record(
     let inventory = object
         .inventory
         .iter()
-        .map(|item| object_record(item, layers, strings, depth + 1, budget))
+        .map(|item| object_record(item, (world, place), layers, strings, depth + 1, budget))
         .collect::<Result<_, _>>()?;
     let uid = match &object.uid {
         Some(uid) => Some(identifier(uid)?.to_owned()),
@@ -401,6 +454,8 @@ fn record_ground<'w>(
 /// Builds a chunk record. The chunk palette holds the string IDs its grids
 /// use, in ascending order.
 fn chunk_record(
+    world: &World,
+    key: (i32, i64, i64),
     chunk: &Chunk,
     ground: &[Grid],
     layers: &Layers<'_>,
@@ -457,7 +512,10 @@ fn chunk_record(
         objects: chunk
             .objects
             .iter()
-            .map(|object| object_record(object, layers, strings, 0, &mut budget))
+            .map(|object| {
+                let place = (key.0, object_tile(object, key)?);
+                object_record(object, (world, place), layers, strings, 0, &mut budget)
+            })
             .collect::<Result<_, _>>()?,
         palette,
     })
@@ -677,8 +735,11 @@ pub fn compile(world: &World) -> Result<Vec<u8>, Error> {
             for (key, chunk) in &plane.chunks {
                 let (layer, cx, cy) = *key;
                 let ground = record_ground(world, plane, *key, chunk);
-                let record = chunk_record(chunk, &ground, &layers, &strings)?;
-                let data = encode_chunk(&record).map_err(|error| Error::Invalid(error.0))?;
+                let data = chunk_record(world, *key, chunk, &ground, &layers, &strings)
+                    .and_then(|record| {
+                        encode_chunk(&record).map_err(|error| Error::Invalid(error.0))
+                    })
+                    .map_err(|error| Error::Invalid(format!("{}: {error}", chunk.path)))?;
                 chunks.execute(params![id, layer, cx, cy, CHUNK_ENCODING, data])?;
                 collect_uids(&mut uids, id, *key, chunk)?;
             }

@@ -241,6 +241,19 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// Whether a member's key is an identifier; one that is not is reported.
+    pub fn key_identifier(&self, member: &Member) -> bool {
+        let valid = is_identifier(&member.key);
+        if !valid {
+            self.report(
+                member.key_span,
+                Code::Identifier,
+                format!("\"{}\" is not a valid identifier", member.key),
+            );
+        }
+        valid
+    }
+
     pub fn boolean(&self, value: &'a Value) -> Option<bool> {
         let flag = value.as_bool();
         if flag.is_none() {

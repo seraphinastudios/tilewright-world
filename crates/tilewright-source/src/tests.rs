@@ -15,6 +15,7 @@ mod index;
 mod needs;
 mod next;
 mod revision;
+mod variants;
 
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/basic")

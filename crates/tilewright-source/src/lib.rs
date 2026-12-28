@@ -12,7 +12,9 @@
 //!
 //! A profile's terrain transitions ([`transitions`]) derive edge, corner and
 //! variant tiles from painted terrain; [`Transitions::resolve_chunk`] is the
-//! one resolver the compiler, editors and other tools share.
+//! one resolver the compiler, editors and other tools share. An object's
+//! variant is picked by its place in the same way:
+//! [`World::object_variant`] and [`World::object_fields`] resolve it.
 //!
 //! [`load_indexed_in`] also returns a [`ReferenceIndex`]: every reference
 //! the loader checks, such as an object's prototype or a zone's parent,
@@ -56,6 +58,7 @@ mod schema;
 mod stairwell;
 pub mod transitions;
 mod uid;
+mod variants;
 
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 use tilewright_jsonc::Limits;
@@ -71,6 +74,7 @@ pub use movement::{Edge, Edges, Move};
 pub use read::{is_identifier, is_namespace};
 pub use schema::{FieldSpec, FieldType, MAXIMUM_FIELD_DEPTH, MAXIMUM_LIST_ITEMS, Schema};
 pub use transitions::{ResolvedChunk, TerrainSource, Transitions};
+pub use variants::{DEFAULT_MIX, MAXIMUM_MIXES, Mix, ObjectVariant, ObjectVariants, VariantChoice};
 
 /// Tiles along each side of a chunk in format 1.
 pub const CHUNK_SIZE: u16 = 32;
@@ -144,6 +148,7 @@ pub struct World {
     profile: Profile,
     planes: BTreeMap<String, Plane>,
     definitions: BTreeMap<(String, String), Definition>,
+    variants: BTreeMap<String, Arc<ObjectVariants>>,
     object_uids: BTreeMap<String, ObjectLocation>,
     source_digest: [u8; 32],
     files: BTreeMap<String, SourceFile>,
@@ -162,6 +167,7 @@ impl PartialEq for World {
             profile,
             planes,
             definitions,
+            variants,
             object_uids,
             source_digest,
             files,
@@ -171,6 +177,7 @@ impl PartialEq for World {
             && *profile == other.profile
             && *planes == other.planes
             && *definitions == other.definitions
+            && *variants == other.variants
             && *object_uids == other.object_uids
             && *source_digest == other.source_digest
             && *files == other.files
@@ -200,6 +207,45 @@ impl World {
     #[must_use]
     pub const fn definitions(&self) -> &BTreeMap<(String, String), Definition> {
         &self.definitions
+    }
+
+    /// The variants and mixes of the prototype `proto`, if it has any.
+    #[must_use]
+    pub fn variants(&self, proto: &str) -> Option<&ObjectVariants> {
+        self.variants.get(proto).map(Arc::as_ref)
+    }
+
+    /// The variant `object` has when it stands on tile `tile` of `layer`,
+    /// in plane coordinates (`docs/spec/FORMAT.md` section 11.1); for an
+    /// inventory entry, the tile of the object that is on a tile. `None`
+    /// when its prototype has no variants. The object need not be one of
+    /// this world's chunks: an editor can ask for one it has not placed.
+    /// `None` too, then, for a prototype, mix or variant this world does not
+    /// have; [`World::variants`] tells these apart.
+    #[must_use]
+    pub fn object_variant(
+        &self,
+        object: &Object,
+        layer: i32,
+        tile: [i64; 2],
+    ) -> Option<&ObjectVariant> {
+        self.variants(&object.proto)?
+            .pick(object.variant.as_ref(), layer, tile)
+    }
+
+    /// The field overrides of `object` with its variant's, as
+    /// [`World::object_variant`] picks it: the object's own in source order,
+    /// then those of the variant that the object does not set. These are
+    /// the fields the object has in a pack; its prototype's apply under
+    /// them.
+    #[must_use]
+    pub fn object_fields<'a>(
+        &'a self,
+        object: &'a Object,
+        layer: i32,
+        tile: [i64; 2],
+    ) -> Vec<(&'a str, &'a FieldValue)> {
+        variants::fields_with(object, self.object_variant(object, layer, tile))
     }
 
     /// SHA-256 over every file read, as defined in `docs/spec/PACK.md`.
@@ -602,9 +648,15 @@ pub struct Object {
     /// Chunk-local tile; `None` for inventory entries.
     pub at: Option<[u16; 2]>,
     pub proto: String,
+    /// The mix or variant of the prototype that the object names; without
+    /// one, its place picks from [`DEFAULT_MIX`] when the prototype has
+    /// variants.
+    pub variant: Option<VariantChoice>,
     pub layer: Option<String>,
     pub sub_layer: i16,
     pub z: i32,
+    /// Its own field overrides; [`World::object_fields`] gives them with its
+    /// variant's.
     pub fields: Vec<(String, FieldValue)>,
     pub portal: Option<Portal>,
     pub inventory: Vec<Object>,
@@ -968,6 +1020,7 @@ fn load_tree(
         profile,
         planes,
         definitions,
+        variants: references.variants(),
         object_uids,
         source_digest: [0; 32],
         files: BTreeMap::new(),

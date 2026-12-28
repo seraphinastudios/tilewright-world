@@ -84,6 +84,7 @@ fn object(index: usize) -> Object {
             u16::try_from(index / 32).unwrap(),
         ]),
         proto: "thing".to_owned(),
+        variant: None,
         layer: None,
         sub_layer: 0,
         z: 0,

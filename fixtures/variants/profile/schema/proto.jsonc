@@ -1,0 +1,9 @@
+{
+  "format": "tilewright.schema/1",
+  "fields": {
+    "model": {"type": "string", "required": true, "max_length": 128},
+    "layer": {"type": "string", "required": true, "values": ["floor", "item"]},
+    "footprint": {"type": "list", "items": {"type": "integer", "min": 1}, "min_items": 2, "max_items": 2},
+    "light": {"type": "integer", "min": 0, "max": 255}
+  }
+}

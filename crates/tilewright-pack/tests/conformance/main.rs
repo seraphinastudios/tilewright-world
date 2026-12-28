@@ -49,7 +49,11 @@ fn generated(directory: &Path) -> BTreeMap<String, Vec<u8>> {
 #[test]
 fn fixtures_are_current() {
     let directory = tempfile::tempdir().unwrap();
-    let manifest = generate::generate(directory.path(), &repository().join("fixtures/basic"));
+    let manifest = generate::generate(
+        directory.path(),
+        &repository().join("fixtures/basic"),
+        &[repository().join("fixtures/variants")],
+    );
     std::fs::write(directory.path().join("manifest.json"), manifest).unwrap();
     let expected = generated(directory.path());
     let target = fixtures();

@@ -1,0 +1,15 @@
+{
+  "format": "tilewright.def/1",
+  "type": "proto",
+  "id": "tree",
+  "fields": {"model": "tree_hanging", "layer": "item", "footprint": [1, 1]},
+  "variants": {
+    "hanging": {"model": "tree_hanging"},
+    "dense": {"model": "tree_dense"}
+  },
+  // The weights of each mix add up to 100, so changing them changes few trees.
+  "mixes": {
+    "default": {"seed": 7, "of": [{"variant": "hanging", "weight": 50}, {"variant": "dense", "weight": 50}]},
+    "deep_wood": {"seed": 7, "of": [{"variant": "hanging", "weight": 20}, {"variant": "dense", "weight": 80}]}
+  }
+}

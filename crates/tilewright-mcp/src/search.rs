@@ -7,7 +7,8 @@
 //! A search walks its candidates in a fixed order and examines at most a
 //! scan budget of them per call ([`budget::scan`]); a cursor resumes at the
 //! first candidate not examined. Field values are the ones written on the
-//! definition or object: an object's prototype's fields are not resolved.
+//! definition or object: the fields of an object's prototype and variant are
+//! not resolved, nor are a definition's `variants` searched.
 
 use crate::budget::{self, Output, ScanPage, Work};
 use crate::snapshot::ChunkCounts;

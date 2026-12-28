@@ -5,7 +5,7 @@
 
 use crate::diagnostic::Diagnostics;
 use crate::{
-    Chunk, Code, Grid, Object, Portal, Profile,
+    Chunk, Code, Grid, Object, Portal, Profile, VariantChoice,
     files::Source,
     index::{Holder, Role, Target},
     read::Reader,
@@ -379,6 +379,8 @@ const OBJECT_KEYS: &[&str] = &[
     "uid",
     "at",
     "proto",
+    "mix",
+    "variant",
     "layer",
     "sub_layer",
     "z",
@@ -424,6 +426,7 @@ fn read_object<'a>(
         );
         Some(proto)
     });
+    let variant = read_choice(reader, context.references, entry, proto.as_deref());
     let layer = optional(entry.get("layer"), |value| {
         let layer = reader.identifier(value)?;
         reader.reference(
@@ -454,6 +457,7 @@ fn read_object<'a>(
         uid: uid.ok()?,
         at: at.ok()?,
         proto: proto?,
+        variant: variant.ok()?,
         layer: layer.ok()?,
         sub_layer: sub_layer.ok()?.unwrap_or(0),
         z: z.ok()?.unwrap_or(0),
@@ -477,6 +481,49 @@ fn optional<'a, T>(
         Some(value) => read(value).map(Some).ok_or(Reported),
         None => Ok(None),
     }
+}
+
+/// The mix or variant an object names, which its prototype must have.
+/// Nothing is said about a prototype that did not read, as its own problem
+/// has been reported.
+fn read_choice<'a>(
+    reader: &Reader<'a>,
+    references: &References,
+    entry: &'a Value,
+    proto: Option<&str>,
+) -> Result<Option<VariantChoice>, Reported> {
+    let (key, value) = match (entry.member("mix"), entry.member("variant")) {
+        (None, None) => return Ok(None),
+        (Some(mix), None) => ("mix", &mix.value),
+        (None, Some(variant)) => ("variant", &variant.value),
+        (Some(_), Some(variant)) => {
+            reader.report(
+                variant.key_span,
+                Code::UnknownKey,
+                "an object names a mix or a variant, not both",
+            );
+            return Err(Reported);
+        }
+    };
+    let id = reader.identifier(value).ok_or(Reported)?;
+    if let Some(proto) = proto
+        && let Some(variants) = references.variants_of(proto)
+        && !variants.is_some_and(|variants| match key {
+            "mix" => variants.mixes().contains_key(&id),
+            _ => variants.variants().contains_key(&id),
+        })
+    {
+        reader.report(
+            value.span(),
+            Code::Reference,
+            format!("prototype \"{proto}\" has no {key} \"{id}\""),
+        );
+        return Err(Reported);
+    }
+    Ok(Some(match key {
+        "mix" => VariantChoice::Mix(id),
+        _ => VariantChoice::Variant(id),
+    }))
 }
 
 /// An object's uid, claimed for the object: `Ok(None)` without one, and

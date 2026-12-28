@@ -195,9 +195,36 @@ pub struct Variant {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Pattern {
     variants: Vec<Variant>,
-    /// For each variant, the sum of its weight and those before it; the
-    /// last is the total.
-    cumulative: Vec<u64>,
+    weights: Weights,
+}
+
+/// The running sums of a list's weights: for each entry, the sum of its
+/// weight and those before it; the last is the total. The one rule that
+/// picks by weight (`docs/spec/FORMAT.md` section 13).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Weights(Vec<u64>);
+
+impl Weights {
+    pub(crate) fn new(weights: impl IntoIterator<Item = u32>) -> Self {
+        Self(
+            weights
+                .into_iter()
+                .scan(0_u64, |sum, weight| {
+                    *sum += u64::from(weight);
+                    Some(*sum)
+                })
+                .collect(),
+        )
+    }
+
+    /// The index of the first entry at which the running sum exceeds `hash`
+    /// modulo the total. A binary search finds it, so a pick costs time in
+    /// proportion to the logarithm of the number of entries.
+    pub(crate) fn pick(&self, hash: u64) -> usize {
+        let total = self.0.last().copied().unwrap_or(0).max(1);
+        let point = hash % total;
+        self.0.partition_point(|sum| *sum <= point)
+    }
 }
 
 impl Pattern {
@@ -208,28 +235,15 @@ impl Pattern {
     }
 
     pub(crate) fn new(variants: Vec<Variant>) -> Self {
-        let cumulative = variants
-            .iter()
-            .scan(0_u64, |sum, variant| {
-                *sum += u64::from(variant.weight);
-                Some(*sum)
-            })
-            .collect();
-        Self {
-            variants,
-            cumulative,
-        }
+        let weights = Weights::new(variants.iter().map(|variant| variant.weight));
+        Self { variants, weights }
     }
 
     /// The variant a tile with variant hash `hash` draws: the first at
     /// which the running sum of weights exceeds `hash` modulo their total.
-    /// A binary search finds it, so a pick costs time in proportion to the
-    /// logarithm of the number of variants.
     #[must_use]
     pub fn pick(&self, hash: u64) -> &str {
-        let total = self.cumulative.last().copied().unwrap_or(0).max(1);
-        let point = hash % total;
-        let index = self.cumulative.partition_point(|sum| *sum <= point);
+        let index = self.weights.pick(hash);
         // A pattern always has a variant, and the point is below the total.
         self.variants
             .get(index)

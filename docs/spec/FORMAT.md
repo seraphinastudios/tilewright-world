@@ -369,10 +369,12 @@ Objects:
 | `uid` | Optional stable ID of the object, unique in the world (below). |
 | `at` | Chunk-local `[x, y]`; required on top-level objects, absent in inventories. |
 | `proto` | Prototype ID; required. |
+| `mix` | Optional name of one of the prototype's mixes (section 11.1): the object's tile picks its variant from it. Without `mix` and `variant`, an object of a prototype that has variants uses the mix `default`. |
+| `variant` | Optional name of one of the prototype's variants (section 11.1), which the object always has. An object has `mix` or `variant`, never both. |
 | `layer` | Render layer name; defaults to the prototype's layer. |
 | `sub_layer` | 16-bit signed integer sub-layer (−32,768 to 32,767), default 0. |
 | `z` | 32-bit signed elevation offset, default 0. |
-| `fields` | Field overrides, closed by the profile's `object_fields` and the prototype. |
+| `fields` | Field overrides, closed by the profile's `object_fields` and the prototype. They win over its variant's. |
 | `portal` | `{"plane"?, "layer", "at": [x, y]}` in plane coordinates, or `{"plane"?, "anchor": id}`. Without `plane`, the target is this plane. |
 | `inventory` | Ordered list of contained objects, nested at most 16 deep. |
 | `custom` | Namespaced extension data: an object whose keys are domain-qualified namespaces such as `example.org` or `example.org/tool`. |
@@ -395,7 +397,8 @@ object without the field does is the game's to say.
 
 A footprint does not turn. It is taken as the prototype gives it, whatever
 direction a field names: a bench that covers two tiles along `x` and one that
-covers two along `y` are two prototypes.
+covers two along `y` are two prototypes. Nor does it change with an
+object's variant (section 11.1).
 
 Object uids:
 
@@ -532,6 +535,96 @@ Semantics:
 `fields` are validated by the definition type's schema in the profile. The
 file's directory must be the definition's `type` and its name the `id`.
 `custom` is allowed.
+
+### 11.1 Variants and mixes
+
+A `proto` definition may give its objects several looks, and say how often
+each one stands somewhere:
+
+```jsonc
+{
+  "format": "tilewright.def/1",
+  "type": "proto",
+  "id": "tree",
+  "fields": {"model": "tree_hanging", "layer": "item"},
+  "variants": {
+    "hanging": {"model": "tree_hanging"},
+    "dense": {"model": "tree_dense"}
+  },
+  "mixes": {
+    "default": {"seed": 7, "of": [{"variant": "hanging", "weight": 50}, {"variant": "dense", "weight": 50}]},
+    "deep_wood": {"seed": 7, "of": [{"variant": "hanging", "weight": 20}, {"variant": "dense", "weight": 80}]}
+  }
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `variants` | 1 to 256 *variants* by name, an identifier. Each is an object of field overrides, closed by the profile's `object_fields` as an object's `fields` are, but it need not have the fields that schema requires: an object has those itself. `{}` is the prototype as its own fields give it. |
+| `mixes` | 1 to 64 *mixes* by name, an identifier. One of them is named `default`. |
+
+A definition has both keys or neither. A mix has:
+
+| Key | Meaning |
+| --- | --- |
+| `seed` | Optional integer from 0 to 4,294,967,295, default 0. |
+| `of` | A list of 1 to 256 of the prototype's variants, each at most once: a variant's name, or `{"variant": name, "weight": w}` with `w` from 1 to 65,535 (default 1). |
+
+A variant that no mix lists is only used by objects that name it.
+
+An object says which it is with `variant`, or leaves it to its tile with
+`mix` or with neither key (section 7):
+
+```jsonc
+{"at": [4, 9], "proto": "tree"},                       // from the mix "default"
+{"at": [5, 9], "proto": "tree", "mix": "deep_wood"},
+{"at": [6, 9], "proto": "tree", "variant": "dense"}    // always dense
+```
+
+The pick. A mix picks one of its variants by the hash and the weights of
+section 13, with the mix's `seed` and the layer and plane coordinates of the
+object's tile; for an inventory entry, those of the outermost object that
+holds it. With the mix `default` above, layer 0 and tile `(1, 0)` give the
+hash `0x9b8af5ddc9f45b15`, which is 61 modulo 100, so that tree is `dense`;
+tile `(0, 1)` gives `0xf0b7acdf31b1484f`, 35, so that one is `hanging`.
+
+The fields. An object's fields are its own `fields`, then those of its
+variant, then those of its prototype: the first that sets a field gives it
+its whole value.
+
+What follows from this:
+
+- **The pick is stable.** It depends only on the seed, the weights, the
+  layer and the tile, never on other objects, the order they are listed in
+  or the tool that asks, so a world looks the same on every machine and
+  after every build, and changing one chunk changes nothing in another.
+  Moving an object in the source to another tile may change its variant;
+  naming the variant keeps it.
+- **Weights should keep a fixed sum**, such as 100. With the same seed, sum
+  and order, moving 10 of 100 from one of two variants to the other changes
+  one object in ten; the same change made with another sum can change half
+  of them. A new variant that takes its weight from one other, and is listed
+  next to it, leaves the rest alone too.
+- **Two of a kind on one tile look alike**, since they have the same tile,
+  unless they use different mixes or name their variants. This includes
+  what lies in one container.
+- **Different prototypes should have different seeds.** Those with the same
+  seed change together from tile to tile.
+- **The footprint must be the same for all variants**, as must anything else
+  that decides where an object fits. The prototype gives the footprint
+  (section 7), and tools rely on it without knowing the variant. The format
+  does not know which of a profile's fields it is, so validators do not
+  check this: a profile should leave such fields out of `object_fields`,
+  which keeps them out of variants too.
+
+Only objects have variants. A ground cell, a tile of a terrain transition
+and a stairwell step show the prototype's own fields.
+
+The compiler picks, and writes the variant's fields into the object's own
+in the pack (PACK.md section 2, which limits their size), so readers and
+renderers draw it without knowing the rules. Editors and other tools call
+the same resolver (`World::object_variant` and `World::object_fields` in
+`tilewright-source`) to show it.
 
 ## 12. Field schemas
 
@@ -756,8 +849,8 @@ around it, in adjacent chunks too.
 A source tree is valid when every document parses under section 3, every
 document matches its section's shape and the profile's schemas, at every
 level of `list` and `object` fields, every reference resolves (profile,
-schemas, planes, zones, anchors, prototypes, references, portal targets,
-stairwell steps, terrain transitions), file names match content, every stairwell's steps
+schemas, planes, zones, anchors, prototypes, variants, mixes, references,
+portal targets, stairwell steps, terrain transitions), file names match content, every stairwell's steps
 connect, no tile holds two stairwell steps, no two zones, anchors,
 stairwells, planes, definitions or terrains share an ID, no prototype
 belongs to two terrains, and no two objects of the world share a uid. Validators report every error

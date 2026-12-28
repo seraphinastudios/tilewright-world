@@ -1,0 +1,8 @@
+// A small grove whose trees and lamps have variants: the chunks say what
+// stands where and in which mix, and its place picks what it looks like.
+// picks.txt lists what each object comes to.
+{
+  "format": "tilewright.world/1",
+  "profile": "profile/profile.jsonc",
+  "planes": ["grove"]
+}

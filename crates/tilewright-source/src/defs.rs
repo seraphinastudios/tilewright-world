@@ -10,9 +10,19 @@ use crate::{
     index::{Holder, Role, Target},
     read::{Reader, is_identifier},
     schema::{References, read_fields},
+    variants::read_variants,
 };
 use std::collections::BTreeMap;
 
+/// The keys of a definition.
+const DEFINITION_KEYS: &[&str] = &["format", "type", "id", "fields", "custom"];
+
+/// Those of a prototype. Only prototypes have variants: objects are of one.
+const PROTOTYPE_KEYS: &[&str] = &[
+    "format", "type", "id", "fields", "variants", "mixes", "custom",
+];
+
+#[allow(clippy::too_many_lines)]
 pub(crate) fn read_definitions(
     tree: &mut Tree<'_>,
     profile: &Profile,
@@ -67,14 +77,20 @@ pub(crate) fn read_definitions(
             .iter()
             .map(|(kind, id, _, _)| (kind.clone(), id.clone())),
     );
+    let problems = diagnostics.total();
     for (kind, id, path, schema) in files {
         let Some(source) = tree.document(&path) else {
             continue;
         };
+        let problems_before = problems.get();
         let reader = Reader::new(&source, diagnostics);
-        let Some(root) =
-            reader.object(reader.root(), &["format", "type", "id", "fields", "custom"])
-        else {
+        let prototype = kind == "proto";
+        let keys = if prototype {
+            PROTOTYPE_KEYS
+        } else {
+            DEFINITION_KEYS
+        };
+        let Some(root) = reader.object(reader.root(), keys) else {
             continue;
         };
         let mut ok = reader.format(root, "tilewright.def/1");
@@ -112,7 +128,19 @@ pub(crate) fn read_definitions(
             schema,
             references,
         );
+        let variants = if prototype {
+            read_variants(&reader, (root, holder), &profile.object_fields, references)
+        } else {
+            None
+        };
         reader.custom(root);
+        // Any problem may be a misspelled or misplaced `variants`, so what
+        // objects name is not checked against a prototype that has one.
+        if let Some(variants) = variants
+            && problems.get() == problems_before
+        {
+            references.prototype_read(&id, variants);
+        }
         if let (true, Some(fields)) = (ok, fields) {
             definitions.insert(
                 (kind, id),

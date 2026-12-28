@@ -1,0 +1,14 @@
+{
+  "format": "tilewright.def/1",
+  "type": "proto",
+  "id": "lamp",
+  "fields": {"model": "lamp", "layer": "item", "light": 200},
+  "variants": {
+    // Sets nothing: the lamp as its fields give it.
+    "lit": {},
+    "broken": {"model": "lamp_broken", "light": 0}
+  },
+  "mixes": {
+    "default": {"of": [{"variant": "lit", "weight": 3}, "broken"]}
+  }
+}

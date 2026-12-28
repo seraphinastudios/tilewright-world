@@ -252,10 +252,10 @@ digests, so the server checks the item instead: a definition, plane, zone
 or stairwell must have the same canonical JSON (as `tilewright-jsonc`
 writes it) as the snapshot's; an anchor, and an object with its inventory,
 which the library keeps without a canonical form, must have every value
-the library keeps equal: for an object its keys, uid, tile, prototype,
-render layer, sub-layer, `z`, override fields (numbers by value, list and
-object values by canonical JSON), portal, inventory entries one by one, and
-`custom` by canonical JSON. When the file is missing, a link, unreadable,
+the library keeps equal: for an object its keys, uid, tile, prototype, mix
+or variant, render layer, sub-layer, `z`, override fields (numbers by value,
+list and object values by canonical JSON), portal, inventory entries one by
+one, and `custom` by canonical JSON. When the file is missing, a link, unreadable,
 not UTF-8 or JSONC, or the item differs, the call fails with
 `revision.changed`, and `refresh` loads the tree as it now is.
 
@@ -678,8 +678,9 @@ editor action.
 
 A search walks its candidates in a fixed order, examines each against its
 filters, and returns the matches on a page. Field values are the ones the
-definition or object sets itself: an object's prototype's fields are not
-resolved, so a field only its prototype sets is not found.
+definition or object sets itself: the fields of an object's prototype and
+variant are not resolved, so a field only they set is not found on the
+object, nor is one that a definition sets only in its `variants`.
 
 - **Matching.** With `field`, an item matches when it sets that field and,
   with `equals` or `contains` (not both), its value matches. `equals` is a
@@ -826,7 +827,7 @@ of the index. `references` lists what the index records for each.
 `inspect` could check its re-read file against the snapshot's per-file
 digest (`World::files`), which is stronger than comparing the item; it
 still compares the item. Inspecting an object without a uid, and
-searching fields an object inherits from its prototype, are not
-supported.
+searching fields an object inherits from its prototype or has from its
+variant, are not supported.
 Resources, prompts, an HTTP transport and pack files are out of scope for
 now.
