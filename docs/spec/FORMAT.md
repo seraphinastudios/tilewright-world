@@ -560,7 +560,7 @@ each one stands somewhere:
 
 | Key | Meaning |
 | --- | --- |
-| `variants` | 1 to 256 *variants* by name, an identifier. Each is an object of field overrides, closed by the profile's `object_fields` as an object's `fields` are, but it need not have the fields that schema requires. `{}` is the prototype as its own fields give it. |
+| `variants` | 1 to 256 *variants* by name, an identifier. Each is an object of field overrides, closed by the profile's `object_fields` as an object's `fields` are, but it need not have the fields that schema requires: an object has those itself. `{}` is the prototype as its own fields give it. |
 | `mixes` | 1 to 64 *mixes* by name, an identifier. One of them is named `default`. |
 
 A definition has both keys or neither. A mix has:
