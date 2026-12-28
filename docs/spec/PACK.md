@@ -40,7 +40,7 @@ CREATE TABLE object_uids (uid TEXT PRIMARY KEY, plane TEXT NOT NULL, layer INTEG
 | Key | Value |
 | --- | --- |
 | `chunk_encoding` | `twc1+zstd` |
-| `compiler` | The compiler's name and version, such as `tilewright-pack 0.2.0`. |
+| `compiler` | The compiler's name and version, such as `tilewright-pack 0.3.0`. |
 | `format` | `tilewright.pack/1` |
 | `needs` | The features the world needs (FORMAT.md section 4.1): the manifest's list as canonical JSON, such as `["example_feature"]`, 1 to 64 unique identifiers in source order. A pack whose world needs none, whether the manifest has no list or an empty one, does not have the key. |
 | `profile` | The profile document as canonical JSON, including its `layer_height`. |
