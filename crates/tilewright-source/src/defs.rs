@@ -10,9 +10,19 @@ use crate::{
     index::{Holder, Role, Target},
     read::{Reader, is_identifier},
     schema::{References, read_fields},
+    variants::read_variants,
 };
 use std::collections::BTreeMap;
 
+/// The keys of a definition.
+const DEFINITION_KEYS: &[&str] = &["format", "type", "id", "fields", "custom"];
+
+/// Those of a prototype. Only prototypes have variants: objects are of one.
+const PROTOTYPE_KEYS: &[&str] = &[
+    "format", "type", "id", "fields", "variants", "mixes", "custom",
+];
+
+#[allow(clippy::too_many_lines)]
 pub(crate) fn read_definitions(
     tree: &mut Tree<'_>,
     profile: &Profile,
@@ -72,9 +82,13 @@ pub(crate) fn read_definitions(
             continue;
         };
         let reader = Reader::new(&source, diagnostics);
-        let Some(root) =
-            reader.object(reader.root(), &["format", "type", "id", "fields", "custom"])
-        else {
+        let prototype = kind == "proto";
+        let keys = if prototype {
+            PROTOTYPE_KEYS
+        } else {
+            DEFINITION_KEYS
+        };
+        let Some(root) = reader.object(reader.root(), keys) else {
             continue;
         };
         let mut ok = reader.format(root, "tilewright.def/1");
@@ -112,6 +126,10 @@ pub(crate) fn read_definitions(
             schema,
             references,
         );
+        if prototype {
+            let object_fields = &profile.object_fields;
+            read_variants(&reader, (root, holder), &id, object_fields, references);
+        }
         reader.custom(root);
         if let (true, Some(fields)) = (ok, fields) {
             definitions.insert(

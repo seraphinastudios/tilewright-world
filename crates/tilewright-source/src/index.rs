@@ -22,7 +22,9 @@
 //! are not looked into, so a name written there is not a reference here,
 //! and neither is anything a game's own code reads from them. Nothing in
 //! the format references a stairwell or an object uid, so neither is
-//! ever a [`Target`].
+//! ever a [`Target`]. A mix or variant belongs to its prototype and is
+//! named only inside it and by its objects, which are found as the
+//! prototype's references, so neither is a target of its own.
 //!
 //! A declaration that names another item is a reference: a definition's
 //! `type` names its definition type, and a chunk's `plane` names its
@@ -96,8 +98,8 @@ pub enum Role<'a> {
     /// A definition's `type`, to the definition type its directory
     /// names.
     DefinitionType,
-    /// A value of a schema `reference` field: of a definition's `fields`,
-    /// an object's `fields` or a zone's `properties`. `field` is the
+    /// A value of a schema `reference` field: of a definition's `fields`
+    /// or `variants`, an object's `fields` or a zone's `properties`. `field` is the
     /// field's path in the schema, as for [`Role::SchemaTarget`]; the
     /// value's span tells which list item holds it.
     Field { field: &'a str },

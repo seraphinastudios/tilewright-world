@@ -1,0 +1,7 @@
+{
+  "format": "tilewright.plane/1",
+  "id": "grove",
+  "title": "Grove",
+  "kind": "shared",
+  "chunk_size": 32
+}

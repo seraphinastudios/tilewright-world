@@ -1,0 +1,15 @@
+{
+  "format": "tilewright.chunk/1",
+  "plane": "grove",
+  "layer": 1,
+  "chunk": [0, 0],
+  "terrain": {"floor": {"palette": {"g": "grass"}, "fill": "g"}},
+  "objects": [
+    {"at": [0, 0], "proto": "tree"},
+    {"at": [1, 0], "proto": "tree"},
+    {"at": [2, 0], "proto": "tree"},
+    {"at": [3, 0], "proto": "tree"},
+    {"at": [0, 10], "proto": "lamp"},
+    {"at": [1, 10], "proto": "lamp"}
+  ]
+}

@@ -889,7 +889,14 @@ fn compile_bounds_object_records() {
     let chest = vault_chunk(&world).objects[0].clone();
     let record = |object: &tilewright_source::Object, budget: usize| {
         let mut budget = budget;
-        object_record(object, &layers, &strings, 0, &mut budget)
+        object_record(
+            object,
+            (&world, (0, [0, 0])),
+            &layers,
+            &strings,
+            0,
+            &mut budget,
+        )
     };
     record(&chest, usize::MAX).unwrap();
 
@@ -919,6 +926,7 @@ fn compile_bounds_object_records() {
         uid: None,
         at: None,
         proto: "coin".to_owned(),
+        variant: None,
         layer: None,
         sub_layer: 0,
         z: 0,
@@ -2114,6 +2122,7 @@ fn compile_rejects_object_uids_used_twice_or_malformed() {
     let layers = render_layers(world.profile()).unwrap();
     let error = object_record(
         &bad.objects[0],
+        (&world, (0, [0, 0])),
         &layers,
         &strings,
         0,
@@ -2242,4 +2251,153 @@ fn a_pack_has_needs_only_when_its_world_has() {
         assert_eq!(pack.meta("needs").unwrap(), None);
         pack.verify().unwrap();
     }
+}
+
+fn variants_fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/variants")
+}
+
+/// `fixtures/variants` with `path` replaced by `text`.
+fn variants_world(path: &str, text: String) -> World {
+    tilewright_source::load_edited(
+        &variants_fixture(),
+        &tilewright_source::LoadOptions::default(),
+        &[(path.to_owned(), Some(text))].into(),
+    )
+    .unwrap()
+}
+
+/// The prototype and field overrides of the objects of a grove chunk, each
+/// followed by its inventory, as the pack of `world` holds them.
+fn grove_objects(world: &World, layer: i32, cx: i64, cy: i64) -> Vec<String> {
+    fn walk(pack: &Pack, objects: &[ObjectRecord], output: &mut Vec<String>) {
+        let string = |id: u32| pack.string(id).unwrap().unwrap();
+        for object in objects {
+            let mut text = string(object.proto);
+            for (name, value) in &object.fields {
+                let value = match value {
+                    FieldRecord::String(id) => format!("\"{}\"", string(*id)),
+                    FieldRecord::Integer(number) => number.to_string(),
+                    other => panic!("the fixture has no {other:?}"),
+                };
+                text = format!("{text} {}={value}", string(*name));
+            }
+            output.push(text);
+            walk(pack, &object.inventory, output);
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let pack = Pack::open(&write_pack(world, directory.path()).unwrap().path).unwrap();
+    pack.verify().unwrap();
+    let chunk = pack.chunk("grove", layer, cx, cy).unwrap().unwrap();
+    let mut output = Vec::new();
+    walk(&pack, &chunk.objects, &mut output);
+    output
+}
+
+/// The fixture lists what each object comes to (`picks.txt`), written by an
+/// implementation of the rule that shares no code with this one.
+#[test]
+fn packs_hold_the_fields_of_the_variants_picked() {
+    let world = tilewright_source::load(&variants_fixture()).unwrap();
+    let listed = std::fs::read_to_string(variants_fixture().join("picks.txt")).unwrap();
+    let mut chunks = 0;
+    for part in listed.replace("\r\n", "\n").split("\nlayer ").skip(1) {
+        let mut lines = part.lines();
+        let (layer, at) = lines.next().unwrap().split_once(" chunk ").unwrap();
+        let (cx, cy) = at.split_once(',').unwrap();
+        // A line is the tile, the prototype, the variant and the fields; a
+        // pack holds no variant.
+        let expected: Vec<String> = lines
+            .map(|line| {
+                let mut words: Vec<&str> = line.trim_start().splitn(4, ' ').skip(1).collect();
+                words.remove(1);
+                words.join(" ")
+            })
+            .collect();
+        let found = grove_objects(
+            &world,
+            layer.parse().unwrap(),
+            cx.parse().unwrap(),
+            cy.parse().unwrap(),
+        );
+        assert_eq!(found, expected, "chunk {at} of layer {layer}");
+        chunks += 1;
+    }
+    assert_eq!(chunks, 3);
+}
+
+/// What an object's tile picks depends on nothing else: another object
+/// before it changes no pick, in its chunk or another.
+#[test]
+fn an_edit_changes_no_other_objects_variant() {
+    let path = "planes/grove/layers/0/0_0.jsonc";
+    let text = std::fs::read_to_string(variants_fixture().join(path)).unwrap();
+    let first = "\"objects\": [";
+    assert!(text.contains(first));
+    let added = "{\"at\": [20, 20], \"proto\": \"tree\", \"variant\": \"dense\"},";
+    let before = tilewright_source::load(&variants_fixture()).unwrap();
+    let after = variants_world(path, text.replace(first, &format!("{first}{added}")));
+    assert_eq!(
+        grove_objects(&after, 0, 0, 0)[1..],
+        grove_objects(&before, 0, 0, 0)
+    );
+    assert_eq!(
+        grove_objects(&after, 0, -1, -1),
+        grove_objects(&before, 0, -1, -1)
+    );
+}
+
+/// The fields variants add are not in the source's size, so the compiler
+/// bounds them itself: here 14,000 objects of 250.
+#[test]
+fn variants_cannot_grow_a_record_past_its_limit() {
+    let names: Vec<String> = (0..250).map(|index| format!("f{index}")).collect();
+    let join = |value: &str| {
+        let fields: Vec<String> = names
+            .iter()
+            .map(|name| format!("\"{name}\": {value}"))
+            .collect();
+        fields.join(", ")
+    };
+    let objects = vec!["{\"at\": [1, 1], \"proto\": \"crate\"}"; 14_000].join(",\n");
+    let edits = [
+        (
+            "profile/schema/object-fields.jsonc",
+            format!(
+                "{{\"format\": \"tilewright.schema/1\", \"fields\": {{\"model\": {{\"type\": \"string\"}}, \
+                 \"light\": {{\"type\": \"integer\"}}, \"name\": {{\"type\": \"string\"}}, {}}}}}",
+                join("{\"type\": \"boolean\"}")
+            ),
+        ),
+        (
+            "defs/proto/crate.jsonc",
+            format!(
+                "{{\"format\": \"tilewright.def/1\", \"type\": \"proto\", \"id\": \"crate\", \
+                 \"fields\": {{\"model\": \"crate\", \"layer\": \"item\"}}, \
+                 \"variants\": {{\"full\": {{{}}}}}, \"mixes\": {{\"default\": {{\"of\": [\"full\"]}}}}}}",
+                join("true")
+            ),
+        ),
+        (
+            "planes/grove/layers/1/0_0.jsonc",
+            format!(
+                "{{\"format\": \"tilewright.chunk/1\", \"plane\": \"grove\", \"layer\": 1, \
+                 \"chunk\": [0, 0], \"objects\": [{objects}]}}"
+            ),
+        ),
+    ];
+    let world = tilewright_source::load_edited(
+        &variants_fixture(),
+        &tilewright_source::LoadOptions::default(),
+        &edits
+            .into_iter()
+            .map(|(path, text)| (path.to_owned(), Some(text)))
+            .collect(),
+    )
+    .unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let error = write_pack(&world, directory.path()).unwrap_err();
+    assert!(error.to_string().contains("exceeds 16 MiB"), "{error}");
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
 }

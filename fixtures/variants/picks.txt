@@ -1,0 +1,82 @@
+# What each object of the fixture comes to, in the order of its chunk, two
+# spaces deeper for an inventory entry: its tile in plane coordinates, its
+# prototype, its variant and its field overrides. Written by an
+# implementation of FORMAT.md section 11.1 that shares no code with the
+# toolkit.
+
+layer 0 chunk -1,-1
+-1,-1 tree dense model="tree_dense"
+-2,-1 tree hanging model="tree_hanging"
+-1,-2 tree hanging model="tree_hanging"
+-1,-3 lamp lit
+
+layer 0 chunk 0,0
+0,0 tree hanging model="tree_hanging"
+1,0 tree dense model="tree_dense"
+2,0 tree hanging model="tree_hanging"
+3,0 tree dense model="tree_dense"
+4,0 tree dense model="tree_dense"
+5,0 tree hanging model="tree_hanging"
+0,1 tree hanging model="tree_hanging"
+1,1 tree dense model="tree_dense"
+2,1 tree dense model="tree_dense"
+3,1 tree hanging model="tree_hanging"
+4,1 tree hanging model="tree_hanging"
+5,1 tree dense model="tree_dense"
+0,2 tree dense model="tree_dense"
+1,2 tree hanging model="tree_hanging"
+2,2 tree hanging model="tree_hanging"
+3,2 tree dense model="tree_dense"
+4,2 tree hanging model="tree_hanging"
+5,2 tree hanging model="tree_hanging"
+0,3 tree dense model="tree_dense"
+1,3 tree dense model="tree_dense"
+2,3 tree hanging model="tree_hanging"
+3,3 tree hanging model="tree_hanging"
+4,3 tree dense model="tree_dense"
+5,3 tree dense model="tree_dense"
+0,6 tree hanging model="tree_hanging"
+1,6 tree dense model="tree_dense"
+2,6 tree dense model="tree_dense"
+3,6 tree dense model="tree_dense"
+4,6 tree dense model="tree_dense"
+5,6 tree dense model="tree_dense"
+0,7 tree dense model="tree_dense"
+1,7 tree dense model="tree_dense"
+2,7 tree dense model="tree_dense"
+3,7 tree dense model="tree_dense"
+4,7 tree dense model="tree_dense"
+5,7 tree hanging model="tree_hanging"
+0,8 tree hanging model="tree_hanging"
+1,8 tree dense model="tree_dense"
+2,8 tree hanging model="tree_hanging"
+3,8 tree hanging model="tree_hanging"
+4,8 tree dense model="tree_dense"
+5,8 tree dense model="tree_dense"
+10,2 tree dense model="tree_dense"
+11,2 tree hanging model="tree_hanging"
+10,4 tree hanging model="tree_hanging"
+10,4 tree hanging model="tree_hanging"
+12,4 tree hanging model="tree_old" name="Old tree"
+0,10 lamp lit
+1,10 lamp lit
+2,10 lamp lit
+3,10 lamp lit
+4,10 lamp lit
+5,10 lamp lit
+6,10 lamp lit
+7,10 lamp lit
+9,10 lamp broken light=20 model="lamp_broken"
+15,10 crate -
+  15,10 lamp broken model="lamp_broken" light=0
+  15,10 crate -
+    15,10 lamp broken model="lamp_broken" light=0
+    15,10 lamp lit
+
+layer 1 chunk 0,0
+0,0 tree hanging model="tree_hanging"
+1,0 tree hanging model="tree_hanging"
+2,0 tree hanging model="tree_hanging"
+3,0 tree hanging model="tree_hanging"
+0,10 lamp broken model="lamp_broken" light=0
+1,10 lamp lit

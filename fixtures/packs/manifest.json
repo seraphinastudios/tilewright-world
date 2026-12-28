@@ -330,6 +330,110 @@
         {"uid": "village.chest", "plane": "overworld", "layer": 0, "cx": 0, "cy": 0, "object": 4},
         {"uid": "village.chest.small", "plane": "overworld", "layer": 0, "cx": 0, "cy": 0, "object": 6}
       ]
+    },
+    {
+      "file": "0d2103e63ef9949993af2d21b17c54347bd02011f5af16ea00f16266737a4e66.twpack",
+      "summary": {
+        "strings": 12,
+        "planes": 1,
+        "zones": 0,
+        "anchors": 0,
+        "stairwells": 0,
+        "chunks": 3,
+        "definitions": 4,
+        "objects": 71,
+        "object_uids": 1
+      },
+      "meta": {
+        "chunk_encoding": "twc1+zstd",
+        "compiler": "tilewright-pack 0.2.6",
+        "format": "tilewright.pack/1",
+        "profile": "{\"format\":\"tilewright.profile/1\",\"id\":\"variants-example\",\"version\":\"1.0.0\",\"projection\":{\"kind\":\"top_down\",\"tile_size\":32},\"render_layers\":[\"floor\",\"item\"],\"ground_layers\":[\"floor\"],\"definition_types\":{\"proto\":{\"schema\":\"schema/proto.jsonc\"}},\"object_fields\":\"schema/object-fields.jsonc\",\"zone_properties\":\"schema/zone-properties.jsonc\"}",
+        "profile_id": "variants-example",
+        "profile_version": "1.0.0",
+        "source_digest": "6217d962b656b5d3e119a80d0b750c51a5d40382119ee8bfdc1333ca2fb02a68"
+      },
+      "layer_height": null,
+      "strings": [
+        "Old tree",
+        "crate",
+        "grass",
+        "lamp",
+        "lamp_broken",
+        "light",
+        "model",
+        "name",
+        "tree",
+        "tree_dense",
+        "tree_hanging",
+        "tree_old"
+      ],
+      "planes": [
+        {
+          "id": "grove",
+          "kind": "shared",
+          "chunk_size": 32,
+          "document": "{\"format\":\"tilewright.plane/1\",\"id\":\"grove\",\"title\":\"Grove\",\"kind\":\"shared\",\"chunk_size\":32}"
+        }
+      ],
+      "zones": [],
+      "anchors": [],
+      "stairwells": [],
+      "steps": [],
+      "definitions": [
+        {
+          "type": "proto",
+          "id": "crate",
+          "document": "{\"format\":\"tilewright.def/1\",\"type\":\"proto\",\"id\":\"crate\",\"fields\":{\"model\":\"crate\",\"layer\":\"item\"}}"
+        },
+        {
+          "type": "proto",
+          "id": "grass",
+          "document": "{\"format\":\"tilewright.def/1\",\"type\":\"proto\",\"id\":\"grass\",\"fields\":{\"model\":\"grass\",\"layer\":\"floor\"}}"
+        },
+        {
+          "type": "proto",
+          "id": "lamp",
+          "document": "{\"format\":\"tilewright.def/1\",\"type\":\"proto\",\"id\":\"lamp\",\"fields\":{\"model\":\"lamp\",\"layer\":\"item\",\"light\":200},\"variants\":{\"lit\":{},\"broken\":{\"model\":\"lamp_broken\",\"light\":0}},\"mixes\":{\"default\":{\"of\":[{\"variant\":\"lit\",\"weight\":3},\"broken\"]}}}"
+        },
+        {
+          "type": "proto",
+          "id": "tree",
+          "document": "{\"format\":\"tilewright.def/1\",\"type\":\"proto\",\"id\":\"tree\",\"fields\":{\"model\":\"tree_hanging\",\"layer\":\"item\",\"footprint\":[1,1]},\"variants\":{\"hanging\":{\"model\":\"tree_hanging\"},\"dense\":{\"model\":\"tree_dense\"}},\"mixes\":{\"default\":{\"seed\":7,\"of\":[{\"variant\":\"hanging\",\"weight\":50},{\"variant\":\"dense\",\"weight\":50}]},\"deep_wood\":{\"seed\":7,\"of\":[{\"variant\":\"hanging\",\"weight\":20},{\"variant\":\"dense\",\"weight\":80}]}}}"
+        }
+      ],
+      "chunks": [
+        {
+          "plane": "grove",
+          "layer": 0,
+          "cx": -1,
+          "cy": -1,
+          "palette": ["grass"],
+          "objects": 4,
+          "render_sha256": "113de331ad2346437303c8cecd0f12b991ed2f08aa58fa601f3bb92bf758d670"
+        },
+        {
+          "plane": "grove",
+          "layer": 0,
+          "cx": 0,
+          "cy": 0,
+          "palette": ["grass"],
+          "objects": 61,
+          "render_sha256": "33d35cf3a73d18f92759b037b9225432b029cecaf6780a0076347278f1bb695e"
+        },
+        {
+          "plane": "grove",
+          "layer": 1,
+          "cx": 0,
+          "cy": 0,
+          "palette": ["grass"],
+          "objects": 6,
+          "render_sha256": "73133fca43f47cda9d93bf3d7e6e22e480f65ae41ab010f4fc3d6a8bc55ffb77"
+        }
+      ],
+      "object_uids": [
+        {"uid": "grove.old-tree", "plane": "grove", "layer": 0, "cx": 0, "cy": 0, "object": 46}
+      ]
     }
   ],
   "cases": [

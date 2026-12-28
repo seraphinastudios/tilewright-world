@@ -1880,3 +1880,44 @@ fn inventories_nest_at_most_sixteen_deep() {
         Some("shape.range")
     );
 }
+
+/// An object that names a mix or variant is the snapshot's until the file
+/// names another.
+#[test]
+#[allow(clippy::disallowed_methods)]
+fn inspect_compares_an_objects_mix_and_variant() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    copy_tree(&fixture("variants"), root);
+    let path = root.join("planes/grove/layers/0/0_0.jsonc");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mix = "\"mix\": \"default\"";
+    for written in [mix, "\"variant\": \"dense\"", ""] {
+        let write = |keys: &str| {
+            let keys = if keys.is_empty() {
+                String::new()
+            } else {
+                format!("{keys}, ")
+            };
+            let edited = text.replacen(&format!("{mix}, "), &keys, 1);
+            std::fs::write(&path, edited).unwrap();
+        };
+        write(written);
+        let mut server = ready(root);
+        assert!(server.revision().is_some());
+        inspect_start(&mut server, "object", "grove.old-tree");
+        for other in [mix, "\"mix\": \"dense\"", "\"variant\": \"hanging\"", ""] {
+            if other == written {
+                continue;
+            }
+            write(other);
+            assert_eq!(
+                inspect_error(&mut server, "object", "grove.old-tree"),
+                "revision.changed",
+                "{written} to {other}"
+            );
+        }
+        write(written);
+        inspect_start(&mut server, "object", "grove.old-tree");
+    }
+}

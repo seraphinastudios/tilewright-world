@@ -3597,3 +3597,47 @@ fn a_read_only_file_is_not_replaced_on_windows() {
     assert!(has(&failure.problems, "tx.io", "read-only"), "{failure:#?}");
     assert_eq!(snapshot(root), snapshot(&fixture()));
 }
+
+/// Objects keep the mix or variant they name, and a transaction can give
+/// one, change it, and create the prototype that has it.
+#[test]
+fn transactions_carry_mixes_and_variants() {
+    let tree = tempfile::tempdir().unwrap();
+    let root = tree.path();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/variants");
+    for (path, bytes) in snapshot(&source) {
+        let target = root.join(&path);
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(target, bytes).unwrap();
+    }
+    let tx = transaction(
+        r#"{"op": "object.insert", "plane": "grove", "layer": 0, "at": [20, 20], "object": {"proto": "tree", "mix": "deep_wood"}},
+    {"op": "object.move", "plane": "grove", "layer": 0, "at": [10, 2], "index": 0, "expect": {"proto": "tree", "variant": "dense"}, "to": {"at": [40, 2]}},
+    {"op": "set", "object": {"uid": "grove.old-tree"}, "pointer": ["mix"], "value": "deep_wood", "expect": "default"},
+    {"op": "set", "object": {"plane": "grove", "layer": 0, "at": [0, 0], "index": 0}, "pointer": ["variant"], "value": "dense"},
+    {"op": "set", "path": "defs/proto/tree.jsonc", "pointer": ["mixes", "deep_wood", "of", 0, "weight"], "value": 10}"#,
+    );
+    let after = round_trip(root, &tx);
+    let text = |path: &str| String::from_utf8(after[path].clone()).unwrap();
+    let chunk = text("planes/grove/layers/0/0_0.jsonc");
+    for object in [
+        r#"{"at": [20, 20], "proto": "tree", "mix": "deep_wood"}"#,
+        r#"{"at": [0, 0], "proto": "tree", "variant": "dense"}"#,
+        r#""uid": "grove.old-tree", "at": [12, 4], "proto": "tree", "mix": "deep_wood""#,
+    ] {
+        assert!(chunk.contains(object), "{object} is not in {chunk}");
+    }
+    assert!(
+        text("planes/grove/layers/0/1_0.jsonc")
+            .contains(r#"{"at": [8, 2], "proto": "tree", "variant": "dense"}"#)
+    );
+    assert!(text("defs/proto/tree.jsonc").contains(r#"{"variant": "hanging", "weight": 10}"#));
+
+    // A mix that objects name cannot go while they do.
+    let tx = transaction(
+        r#"{"op": "remove", "path": "defs/proto/tree.jsonc", "pointer": ["mixes", "deep_wood"]}"#,
+    );
+    let found = problems(root, &tx);
+    assert_eq!(found.len(), 18, "{found:?}");
+    assert!(has(&found, "ref.unresolved", "no mix \"deep_wood\""));
+}

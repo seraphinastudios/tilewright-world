@@ -1,0 +1,10 @@
+// What an object, and so a variant, may set. The footprint is not here, so
+// no variant can change it.
+{
+  "format": "tilewright.schema/1",
+  "fields": {
+    "model": {"type": "string", "max_length": 128},
+    "light": {"type": "integer", "min": 0, "max": 255},
+    "name": {"type": "string", "max_length": 64}
+  }
+}

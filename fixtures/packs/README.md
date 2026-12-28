@@ -5,7 +5,9 @@ Every pack reader runs these fixtures: the Rust reader in
 file and from its bytes, the Go reader in `go/twpack/conformance_test.go`,
 and the WebAssembly reader, the Rust reader compiled for the browser, in
 `packages/tilewright-pack/test/conformance.test.js`. They are the content pack compiled from
-`fixtures/basic`, named by its digest, and changed copies of it. Each broken
+`fixtures/basic`, named by its digest, and changed copies of it, and the
+content pack compiled from `fixtures/variants`, whose objects have the fields
+of the variants the compiler picked. Each broken
 copy breaks one rule of [PACK.md](../../docs/spec/PACK.md) section 3, and
 `manifest.json` gives the error code ([PACK.md](../../docs/spec/PACK.md)
 section 4) that opening, single reads and full verification must report.
@@ -14,7 +16,7 @@ section 4) that opening, single reads and full verification must report.
 
 The files are generated, never edited. The generator is
 `crates/tilewright-pack/tests/conformance/generate.rs`; it compiles the
-source tree, then changes copies with SQL, a following `VACUUM` unless the
+source trees, then changes copies with SQL, a following `VACUUM` unless the
 case needs the pages kept, and byte edits. The fixture source, the compiler
 version and the bundled SQLite and zstd fix every byte, so a change to any of
 them changes the files. `cargo test` fails while the files differ from what

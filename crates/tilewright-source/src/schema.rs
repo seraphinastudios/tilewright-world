@@ -5,7 +5,7 @@
 
 use crate::diagnostic::Diagnostics;
 use crate::{
-    Code, Diagnostic, FieldValue, Plane,
+    Code, Diagnostic, FieldValue, ObjectVariants, Plane,
     files::Tree,
     index::{ChunkKey, Copier, Holder, Recorder, Role, Site, Target, message},
     read::{Reader, is_identifier},
@@ -453,6 +453,9 @@ pub(crate) struct References {
     zones: BTreeMap<String, BTreeSet<String>>,
     /// The terrains of the transitions document.
     terrains: BTreeSet<String>,
+    /// The variants of each prototype whose definition read; `None` for a
+    /// prototype without any.
+    variants: BTreeMap<String, Option<Arc<ObjectVariants>>>,
     uids: Claims,
     /// Present while the load records its references: from its start
     /// until its first diagnostic, after which no index is returned.
@@ -474,6 +477,7 @@ impl References {
             planes: BTreeMap::new(),
             zones: BTreeMap::new(),
             terrains: BTreeSet::new(),
+            variants: BTreeMap::new(),
             uids: Claims::default(),
             recorder: RefCell::new(record.then(Recorder::default)),
             problems,
@@ -529,6 +533,29 @@ impl References {
         for (kind, id) in keys {
             self.definitions.entry(kind).or_default().insert(id);
         }
+    }
+
+    /// Records the variants of a prototype whose definition read, before any
+    /// chunk is read.
+    pub fn prototype_read(&mut self, proto: &str, variants: Option<ObjectVariants>) {
+        self.variants
+            .insert(proto.to_owned(), variants.map(Arc::new));
+    }
+
+    /// The variants of `proto`, `Some(None)` for a prototype without any;
+    /// `None` for one that does not exist or did not read, which has been
+    /// reported.
+    #[allow(clippy::option_option)]
+    pub fn variants_of(&self, proto: &str) -> Option<Option<&ObjectVariants>> {
+        self.variants.get(proto).map(Option::as_deref)
+    }
+
+    /// The variants of every prototype that has some.
+    pub fn variants(&self) -> BTreeMap<String, Arc<ObjectVariants>> {
+        self.variants
+            .iter()
+            .filter_map(|(proto, variants)| Some((proto.clone(), variants.clone()?)))
+            .collect()
     }
 
     /// Records the zones of `plane` that read, before their parents and
@@ -669,6 +696,38 @@ pub(crate) fn read_fields<'a>(
         Some(fields) => reader.members(fields)?,
         None => &[],
     };
+    typed_members(
+        reader,
+        members,
+        Some(fields.unwrap_or(owner).span()),
+        (schema, holder),
+        references,
+    )
+}
+
+/// Validates `fields` as some of the fields of `schema`: like
+/// [`read_fields`], but no field is required. What holds the fields they
+/// add to has the required ones.
+pub(crate) fn read_overrides<'a>(
+    reader: &Reader<'a>,
+    holder: Holder<'_>,
+    fields: &'a Value,
+    schema: &Arc<Schema>,
+    references: &mut References,
+) -> Option<Vec<(String, FieldValue)>> {
+    let members = reader.members(fields)?;
+    typed_members(reader, members, None, (schema, holder), references)
+}
+
+/// The values of `members`, fields of `schema`; `owner` is where missing
+/// required fields are reported, if they are.
+fn typed_members<'a>(
+    reader: &Reader<'a>,
+    members: &'a [Member],
+    owner: Option<Span>,
+    (schema, holder): (&Arc<Schema>, Holder<'_>),
+    references: &mut References,
+) -> Option<Vec<(String, FieldValue)>> {
     let mut output = Vec::with_capacity(members.len());
     let at = Values {
         holder,
@@ -678,7 +737,7 @@ pub(crate) fn read_fields<'a>(
     let ok = check_members(
         reader,
         members,
-        fields.unwrap_or(owner).span(),
+        owner,
         schema,
         (references, at),
         &mut |member, spec| {
@@ -693,7 +752,7 @@ pub(crate) fn read_fields<'a>(
 
 /// Checks an object's members against `schema`: each key is one of its
 /// fields and each value has that field's type. Missing required fields are
-/// one diagnostic at `owner`. `accept` gets every member whose value is
+/// one diagnostic at `owner`, or allowed without one. `accept` gets every member whose value is
 /// valid.
 ///
 /// The work is proportional to the members the object has, however many
@@ -703,7 +762,7 @@ pub(crate) fn read_fields<'a>(
 fn check_members<'a>(
     reader: &Reader<'a>,
     members: &'a [Member],
-    owner: Span,
+    owner: Option<Span>,
     schema: &Schema,
     (references, at): (&mut References, Values<'_>),
     accept: &mut dyn FnMut(&'a Member, &FieldSpec),
@@ -735,7 +794,9 @@ fn check_members<'a>(
     }
     // One diagnostic per owner, however many fields it lacks.
     let missing = schema.required.len() - present.len();
-    if missing > 0 {
+    if let Some(owner) = owner
+        && missing > 0
+    {
         let named: Vec<&str> = schema
             .required
             .iter()
@@ -898,7 +959,7 @@ fn check_value<'a>(
             check_members(
                 reader,
                 members,
-                value.span(),
+                Some(value.span()),
                 fields,
                 (references, at),
                 &mut |_, _| {},

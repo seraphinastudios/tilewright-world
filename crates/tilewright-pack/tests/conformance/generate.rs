@@ -2,17 +2,21 @@
 // SPDX-License-Identifier: MIT
 
 //! Generates the shared reader conformance fixtures: the pack compiled from
-//! `fixtures/basic`, deliberately broken copies of it, and the manifest
-//! that says how each must fail. Generation is deterministic: the fixture
+//! `fixtures/basic`, deliberately broken copies of it, the pack compiled
+//! from `fixtures/variants`, and the manifest that says how each reads or
+//! must fail. Generation is deterministic: the fixture
 //! source, the compiler and the bundled SQLite and zstd fix every byte.
 
 use crate::json::J;
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
-use std::{fmt::Write as _, path::Path};
+use std::{
+    fmt::Write as _,
+    path::{Path, PathBuf},
+};
 use tilewright_pack::{
-    ChunkData, ErrorCode, FieldRecord, MAXIMUM_RECORD_BYTES, Pack, PortalRecord, encode_chunk,
-    write_pack,
+    ChunkData, ErrorCode, FieldRecord, MAXIMUM_RECORD_BYTES, Pack, PortalRecord, Written,
+    encode_chunk, write_pack,
 };
 
 /// The manifest's `format`.
@@ -238,17 +242,17 @@ impl Base<'_> {
     }
 }
 
-/// Writes the fixtures into `directory` and returns the manifest text.
-pub fn generate(directory: &Path, source: &Path) -> String {
+/// Compiles the source tree at `source` into `directory`.
+fn compiled(directory: &Path, source: &Path) -> Written {
     let world = tilewright_source::load(source).expect("the fixture is valid");
-    let written = write_pack(&world, directory).unwrap();
-    let valid_name = written
-        .path
-        .file_name()
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .to_owned();
+    write_pack(&world, directory).unwrap()
+}
+
+/// Writes the fixtures into `directory` and returns the manifest text. The
+/// changed copies are of the pack of `source`; the packs of `others` are
+/// valid ones.
+pub fn generate(directory: &Path, source: &Path, others: &[PathBuf]) -> String {
+    let written = compiled(directory, source);
     let length = written.bytes;
     let mut base = Base {
         valid: &written.path,
@@ -261,7 +265,14 @@ pub fn generate(directory: &Path, source: &Path) -> String {
     chunk_cases(&mut base);
     reference_cases(&mut base);
     uid_cases(&mut base);
-    let valid = valid_entry(&written.path, &valid_name);
+    let others: Vec<Written> = others
+        .iter()
+        .map(|source| compiled(directory, source))
+        .collect();
+    let valid = std::iter::once(&written)
+        .chain(&others)
+        .map(|written| valid_entry(&written.path))
+        .collect();
     let codes = ErrorCode::ALL
         .iter()
         .filter(|code| **code != ErrorCode::Invalid)
@@ -270,7 +281,7 @@ pub fn generate(directory: &Path, source: &Path) -> String {
     let manifest = J::object([
         ("format", J::from(MANIFEST_FORMAT)),
         ("codes", J::Array(codes)),
-        ("valid", J::Array(vec![valid])),
+        ("valid", J::Array(valid)),
         (
             "cases",
             J::Array(base.cases.iter().map(Case::to_json).collect()),
@@ -2407,9 +2418,10 @@ fn uid_cases(base: &mut Base<'_>) {
     }
 }
 
-/// The valid pack's expected contents, read straight from its tables.
+/// A valid pack's expected contents, read straight from its tables.
 #[allow(clippy::too_many_lines)]
-fn valid_entry(path: &Path, name: &str) -> J {
+fn valid_entry(path: &Path) -> J {
+    let name = path.file_name().unwrap().to_str().unwrap();
     let pack = Pack::open(path).unwrap();
     let summary = pack.verify().unwrap();
     let connection = Connection::open(path).unwrap();

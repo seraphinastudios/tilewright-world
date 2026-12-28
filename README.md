@@ -118,7 +118,8 @@ root included (keep the tree on a bind-mounted local volume there), and
 where it cannot tell the file system, as without a readable `/proc` (see
 SECURITY.md and docs/spec/TRANSACTIONS.md section 9).
 `fixtures/basic` is a small synthetic world that uses every feature of the
-format except terrain transitions, which `fixtures/terrain` shows.
+format except terrain transitions, which `fixtures/terrain` shows, and
+variants and mixes, which `fixtures/variants` shows.
 
 ## Releases
 

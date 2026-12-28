@@ -19,7 +19,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 use tilewright_diff::Kind;
 use tilewright_jsonc::{Document, Limits, Value};
-use tilewright_source::{Anchor, FieldValue, Object, Portal, SourceRoot, World};
+use tilewright_source::{Anchor, FieldValue, Object, Portal, SourceRoot, VariantChoice, World};
 
 /// What `inspect` can fail with, besides the checks every tool makes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -247,6 +247,8 @@ fn same_object(document: &Document, value: &Value, object: &Object) -> bool {
         "uid",
         "at",
         "proto",
+        "mix",
+        "variant",
         "layer",
         "sub_layer",
         "z",
@@ -255,9 +257,16 @@ fn same_object(document: &Document, value: &Value, object: &Object) -> bool {
         "inventory",
         "custom",
     ];
+    let (mix, variant) = match &object.variant {
+        None => (None, None),
+        Some(VariantChoice::Mix(id)) => (Some(id.as_str()), None),
+        Some(VariantChoice::Variant(id)) => (None, Some(id.as_str())),
+    };
     if !keys_within(value, KEYS)
         || !same_text(value, "uid", object.uid.as_deref())
         || !same_text(value, "proto", Some(&object.proto))
+        || !same_text(value, "mix", mix)
+        || !same_text(value, "variant", variant)
         || !same_text(value, "layer", object.layer.as_deref())
         || !same_integer(value, "sub_layer", i64::from(object.sub_layer))
         || !same_integer(value, "z", i64::from(object.z))
