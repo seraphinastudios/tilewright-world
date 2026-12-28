@@ -27,6 +27,12 @@ use tilewright_source::{
 /// The `compiler` meta value.
 pub const COMPILER: &str = concat!("tilewright-pack ", env!("CARGO_PKG_VERSION"));
 
+/// The most bytes that the variants of a world's objects may add to its chunk
+/// records, over all chunks (`docs/spec/PACK.md` section 2). The source holds
+/// a variant once, however many objects have it, so its size does not bound
+/// them.
+const MAXIMUM_VARIANT_BYTES: usize = 1024 * 1024 * 1024;
+
 /// Interned strings: IDs start at 1 in byte order of the values; 0 means
 /// "none" wherever an ID is optional.
 /// The strings are borrowed from the world, and each is checked against its
@@ -79,6 +85,7 @@ pub(crate) fn document(value: &str) -> Result<&str, Error> {
 impl<'w> Strings<'w> {
     pub(crate) fn collect(world: &'w World) -> Result<Self, Error> {
         let mut values: BTreeSet<&'w str> = BTreeSet::new();
+        let mut added = 0_usize;
         for (id, plane) in world.planes() {
             if plane.chunk_size != CHUNK_SIZE {
                 return Err(Error::Invalid(format!(
@@ -92,10 +99,7 @@ impl<'w> Strings<'w> {
                     grid_values(&mut values, grid)?;
                 }
                 // An inventory entry stands where the object that holds it
-                // does. The fields variants add are no part of the source's
-                // size, so they are counted against the record's as they are
-                // met: each takes at least 5 bytes of it.
-                let mut added = 0_usize;
+                // does.
                 let mut stack: Vec<(&Object, [i64; 2])> = chunk
                     .objects
                     .iter()
@@ -104,9 +108,18 @@ impl<'w> Strings<'w> {
                 while let Some((object, tile)) = stack.pop() {
                     values.insert(identifier(&object.proto)?);
                     let fields = world.object_fields(object, key.0, tile);
-                    added = added.saturating_add(fields.len() - object.fields.len());
-                    if added > MAXIMUM_RECORD_BYTES / 5 {
-                        return Err(record_too_large());
+                    // The object's own come first, then its variant's.
+                    added = fields
+                        .iter()
+                        .skip(object.fields.len())
+                        .fold(added, |total, (_, value)| {
+                            total.saturating_add(field_size(value))
+                        });
+                    if added > MAXIMUM_VARIANT_BYTES {
+                        return Err(Error::Invalid(
+                            "the variants of the world's objects add more than 1 GiB of fields"
+                                .into(),
+                        ));
                     }
                     for (name, value) in fields {
                         values.insert(field_name(name)?);
@@ -267,7 +280,9 @@ pub(crate) fn check_chunk_shape(chunk: &Chunk, ground_layers: usize) -> Result<(
 }
 
 fn record_too_large() -> Error {
-    Error::Invalid("a chunk's record exceeds 16 MiB".into())
+    Error::Invalid(
+        "the chunk's record exceeds 16 MiB, with the fields its objects' variants add".into(),
+    )
 }
 
 /// The tile of a chunk's top-level object, in plane coordinates.
@@ -283,6 +298,16 @@ fn object_tile(object: &Object, (_, cx, cy): (i32, i64, i64)) -> Result<[i64; 2]
 
 fn misplaced() -> Error {
     Error::Invalid("top-level objects need a tile in their chunk; inventory entries none".into())
+}
+
+/// The bytes a field takes in a record: its name, its tag and its value.
+fn field_size(value: &FieldValue) -> usize {
+    match value {
+        FieldValue::Null | FieldValue::Bool(_) => 5,
+        FieldValue::Integer(_) | FieldValue::Number(_) => 13,
+        FieldValue::String(_) => 9,
+        FieldValue::Json(text) => text.len().saturating_add(9),
+    }
 }
 
 /// The bytes an object's own part of a record takes, inventory excluded,
@@ -301,12 +326,7 @@ fn encoded_size(object: &Object, fields: &[(&str, &FieldValue)]) -> usize {
         0
     } else {
         fields.iter().fold(2_usize, |total, (_, value)| {
-            total.saturating_add(match value {
-                FieldValue::Null | FieldValue::Bool(_) => 5,
-                FieldValue::Integer(_) | FieldValue::Number(_) => 13,
-                FieldValue::String(_) => 9,
-                FieldValue::Json(text) => text.len().saturating_add(9),
-            })
+            total.saturating_add(field_size(value))
         })
     };
     let custom = object
@@ -715,8 +735,11 @@ pub fn compile(world: &World) -> Result<Vec<u8>, Error> {
             for (key, chunk) in &plane.chunks {
                 let (layer, cx, cy) = *key;
                 let ground = record_ground(world, plane, *key, chunk);
-                let record = chunk_record(world, *key, chunk, &ground, &layers, &strings)?;
-                let data = encode_chunk(&record).map_err(|error| Error::Invalid(error.0))?;
+                let data = chunk_record(world, *key, chunk, &ground, &layers, &strings)
+                    .and_then(|record| {
+                        encode_chunk(&record).map_err(|error| Error::Invalid(error.0))
+                    })
+                    .map_err(|error| Error::Invalid(format!("{}: {error}", chunk.path)))?;
                 chunks.execute(params![id, layer, cx, cy, CHUNK_ENCODING, data])?;
                 collect_uids(&mut uids, id, *key, chunk)?;
             }

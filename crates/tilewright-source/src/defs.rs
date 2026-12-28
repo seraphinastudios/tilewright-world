@@ -77,10 +77,12 @@ pub(crate) fn read_definitions(
             .iter()
             .map(|(kind, id, _, _)| (kind.clone(), id.clone())),
     );
+    let problems = diagnostics.total();
     for (kind, id, path, schema) in files {
         let Some(source) = tree.document(&path) else {
             continue;
         };
+        let problems_before = problems.get();
         let reader = Reader::new(&source, diagnostics);
         let prototype = kind == "proto";
         let keys = if prototype {
@@ -126,11 +128,19 @@ pub(crate) fn read_definitions(
             schema,
             references,
         );
-        if prototype {
-            let object_fields = &profile.object_fields;
-            read_variants(&reader, (root, holder), &id, object_fields, references);
-        }
+        let variants = if prototype {
+            read_variants(&reader, (root, holder), &profile.object_fields, references)
+        } else {
+            None
+        };
         reader.custom(root);
+        // Any problem may be a misspelled or misplaced `variants`, so what
+        // objects name is not checked against a prototype that has one.
+        if let Some(variants) = variants
+            && problems.get() == problems_before
+        {
+            references.prototype_read(&id, variants);
+        }
         if let (true, Some(fields)) = (ok, fields) {
             definitions.insert(
                 (kind, id),

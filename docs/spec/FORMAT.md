@@ -603,8 +603,8 @@ What follows from this:
 - **Weights should keep a fixed sum**, such as 100. With the same seed, sum
   and order, moving 10 of 100 from one of two variants to the other changes
   one object in ten; the same change made with another sum can change half
-  of them. A new variant that takes its weight from the last one listed
-  also leaves the others alone.
+  of them. A new variant that takes its weight from one other, and is listed
+  next to it, leaves the rest alone too.
 - **Two of a kind on one tile look alike**, since they have the same tile,
   unless they use different mixes or name their variants. This includes
   what lies in one container.
@@ -621,10 +621,10 @@ Only objects have variants. A ground cell, a tile of a terrain transition
 and a stairwell step show the prototype's own fields.
 
 The compiler picks, and writes the variant's fields into the object's own
-in the pack (PACK.md section 2), so readers and renderers draw it without
-knowing the rules. Editors and other tools call the same resolver
-(`World::object_variant` and `World::object_fields` in `tilewright-source`)
-to show it.
+in the pack (PACK.md section 2, which limits their size), so readers and
+renderers draw it without knowing the rules. Editors and other tools call
+the same resolver (`World::object_variant` and `World::object_fields` in
+`tilewright-source`) to show it.
 
 ## 12. Field schemas
 

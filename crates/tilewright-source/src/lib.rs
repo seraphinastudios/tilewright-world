@@ -220,6 +220,8 @@ impl World {
     /// inventory entry, the tile of the object that is on a tile. `None`
     /// when its prototype has no variants. The object need not be one of
     /// this world's chunks: an editor can ask for one it has not placed.
+    /// `None` too, then, for a prototype, mix or variant this world does not
+    /// have; [`World::variants`] tells these apart.
     #[must_use]
     pub fn object_variant(
         &self,

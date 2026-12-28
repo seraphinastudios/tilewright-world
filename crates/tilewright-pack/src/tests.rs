@@ -2398,6 +2398,111 @@ fn variants_cannot_grow_a_record_past_its_limit() {
     .unwrap();
     let directory = tempfile::tempdir().unwrap();
     let error = write_pack(&world, directory.path()).unwrap_err();
-    assert!(error.to_string().contains("exceeds 16 MiB"), "{error}");
+    let error = error.to_string();
+    assert!(
+        error.starts_with("planes/grove/layers/1/0_0.jsonc: ") && error.contains("exceeds 16 MiB"),
+        "{error}"
+    );
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
+}
+
+/// A chunk's budget is charged for a variant's fields before they are
+/// copied: here a tree of 15 bytes with one string of its variant.
+#[test]
+fn a_record_is_charged_for_the_fields_of_variants() {
+    use super::compile::{Strings, object_record, render_layers};
+    let world = tilewright_source::load(&variants_fixture()).unwrap();
+    let strings = Strings::collect(&world).unwrap();
+    let layers = render_layers(world.profile()).unwrap();
+    let tree = &world.planes()["grove"].chunks[&(1, 0, 0)].objects[0];
+    assert!(tree.fields.is_empty());
+    for (mut budget, fits) in [(26, true), (25, false)] {
+        let place = (&world, (1, [0, 0]));
+        let record = object_record(tree, place, &layers, &strings, 0, &mut budget);
+        assert_eq!(record.is_ok(), fits, "{record:?}");
+    }
+}
+
+/// `crate` with these variants, in a mix `default` with the seed 3.
+fn crate_variants(variants: &str, names: &str) -> (String, Option<String>) {
+    (
+        "defs/proto/crate.jsonc".to_owned(),
+        Some(format!(
+            "{{\"format\": \"tilewright.def/1\", \"type\": \"proto\", \"id\": \"crate\", \
+             \"fields\": {{\"model\": \"crate\", \"layer\": \"item\"}}, \"variants\": {{{variants}}}, \
+             \"mixes\": {{\"default\": {{\"seed\": 3, \"of\": [{names}]}}}}}}"
+        )),
+    )
+}
+
+/// A chunk of the grove with nothing but these objects.
+fn grove_chunk(layer: i32, cx: i64, cy: i64, objects: &str) -> (String, Option<String>) {
+    (
+        format!("planes/grove/layers/{layer}/{cx}_{cy}.jsonc"),
+        Some(format!(
+            "{{\"format\": \"tilewright.chunk/1\", \"plane\": \"grove\", \"layer\": {layer}, \
+             \"chunk\": [{cx}, {cy}], \"objects\": [{objects}]}}"
+        )),
+    )
+}
+
+/// The compiler interns a variant's strings for the tile the object is on:
+/// here nothing else in the world has them, on a layer below ground and far
+/// from tile 0,0. The looks are from an implementation of the rule that
+/// shares no code with this one.
+#[test]
+fn a_string_that_one_object_has_from_its_variant_is_interned() {
+    for (x, look) in "aabbbbba".chars().enumerate() {
+        let object = format!("{{\"at\": [{x}, 3], \"proto\": \"crate\"}}");
+        let mut edits = std::collections::BTreeMap::from([
+            crate_variants(
+                "\"a\": {\"model\": \"look_a\"}, \"b\": {\"model\": \"look_b\"}",
+                "\"a\", \"b\"",
+            ),
+            grove_chunk(-2, 5, 5, &object),
+        ]);
+        // The fixture's own crates.
+        for (layer, at) in [(0, 0), (0, -1), (1, 0)] {
+            edits.extend([grove_chunk(layer, at, at, "")]);
+        }
+        let options = tilewright_source::LoadOptions::default();
+        let world = tilewright_source::load_edited(&variants_fixture(), &options, &edits).unwrap();
+        assert_eq!(
+            grove_objects(&world, -2, 5, 5),
+            [format!("crate model=\"look_{look}\"")],
+            "tile {x}"
+        );
+    }
+}
+
+/// Each record here is within its limit, but the source holds the variant
+/// once, so many small chunks would add up without bound.
+#[test]
+fn variants_cannot_grow_a_world_past_its_limit() {
+    let world = |chunks: i64| {
+        let text = "x".repeat(1024 * 1024 - 10);
+        let data = vec![format!("\"{text}\""); 15].join(",\n");
+        let mut edits = std::collections::BTreeMap::from([
+            crate_variants(&format!("\"a\": {{\"data\": [\n{data}\n]}}"), "\"a\""),
+            (
+                "profile/schema/object-fields.jsonc".to_owned(),
+                Some(
+                    "{\"format\": \"tilewright.schema/1\", \"fields\": {\"data\": {\"type\": \"json\"}, \
+                     \"model\": {\"type\": \"string\"}, \"light\": {\"type\": \"integer\"}, \
+                     \"name\": {\"type\": \"string\"}}}"
+                        .to_owned(),
+                ),
+            ),
+        ]);
+        for (layer, at) in [(0, 0), (0, -1), (1, 0)] {
+            edits.extend([grove_chunk(layer, at, at, "")]);
+        }
+        let object = "{\"at\": [0, 0], \"proto\": \"crate\"}";
+        edits.extend((0..chunks).map(|cx| grove_chunk(2, cx, 0, object)));
+        let options = tilewright_source::LoadOptions::default();
+        tilewright_source::load_edited(&variants_fixture(), &options, &edits).unwrap()
+    };
+    super::compile::Strings::collect(&world(68)).unwrap();
+    let error = compile(&world(69)).unwrap_err();
+    assert!(error.to_string().contains("more than 1 GiB"), "{error}");
 }

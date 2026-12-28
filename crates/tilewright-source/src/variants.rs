@@ -140,26 +140,11 @@ pub(crate) fn fields_with<'a>(
     fields
 }
 
-/// Reads the `variants` and `mixes` of the prototype `proto`, the
-/// definition `root`, and records them unless they have problems, which are
-/// reported.
-pub(crate) fn read_variants<'a>(
-    reader: &Reader<'a>,
-    (root, holder): (&'a Value, Holder<'_>),
-    proto: &str,
-    object_fields: &Arc<Schema>,
-    references: &mut References,
-) {
-    let read = read_maps(reader, (root, holder), object_fields, references);
-    if let Some(variants) = read {
-        references.prototype_read(proto, variants);
-    }
-}
-
-/// The variants of the definition `root`: `Some(None)` for one without any,
-/// and `None` for one whose problems have been reported.
+/// Reads the `variants` and `mixes` of the prototype definition `root`:
+/// `Some(None)` for one without any, and `None` for one whose problems have
+/// been reported.
 #[allow(clippy::option_option)]
-fn read_maps<'a>(
+pub(crate) fn read_variants<'a>(
     reader: &Reader<'a>,
     (root, holder): (&'a Value, Holder<'_>),
     object_fields: &Arc<Schema>,

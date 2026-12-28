@@ -252,10 +252,10 @@ digests, so the server checks the item instead: a definition, plane, zone
 or stairwell must have the same canonical JSON (as `tilewright-jsonc`
 writes it) as the snapshot's; an anchor, and an object with its inventory,
 which the library keeps without a canonical form, must have every value
-the library keeps equal: for an object its keys, uid, tile, prototype,
-render layer, sub-layer, `z`, override fields (numbers by value, list and
-object values by canonical JSON), portal, inventory entries one by one, and
-`custom` by canonical JSON. When the file is missing, a link, unreadable,
+the library keeps equal: for an object its keys, uid, tile, prototype, mix
+or variant, render layer, sub-layer, `z`, override fields (numbers by value,
+list and object values by canonical JSON), portal, inventory entries one by
+one, and `custom` by canonical JSON. When the file is missing, a link, unreadable,
 not UTF-8 or JSONC, or the item differs, the call fails with
 `revision.changed`, and `refresh` loads the tree as it now is.
 

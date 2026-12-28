@@ -204,6 +204,30 @@ fn a_prototype_that_does_not_read_says_so_once() {
     let found = changed(TREE, "\"weight\": 80", "\"weight\": 0");
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!((found[0].0, found[0].1.as_str()), ("shape.range", TREE));
+    // Nor when it seems to have none: both keys misspelled, or misplaced.
+    let copy = copy();
+    let text = std::fs::read_to_string(copy.path().join(TREE)).unwrap();
+    let (fields, own) = text.split_once("[1, 1]},").unwrap();
+    let own = own.trim_end().strip_suffix('}').unwrap();
+    for (tree, code) in [
+        (
+            text.replace("\"variants\"", "\"variant\"")
+                .replace("\"mixes\"", "\"mix\""),
+            "shape.unknown_key",
+        ),
+        (format!("{fields}[1, 1],{own}}}}}"), "shape.unknown_key"),
+        (
+            format!("{fields}[1, 1]}}, \"custom\": {{{own}}}}}"),
+            "shape.identifier",
+        ),
+    ] {
+        std::fs::write(copy.path().join(TREE), &tree).unwrap();
+        let found = load(copy.path()).unwrap_err();
+        assert_eq!(found.len(), 2, "{tree}: {found:?}");
+        for problem in found {
+            assert_eq!((problem.code, problem.path.as_str()), (code, TREE));
+        }
+    }
 }
 
 #[test]

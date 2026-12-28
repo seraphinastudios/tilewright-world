@@ -81,7 +81,8 @@ transaction out records every file it read, created or checked for absence
   byte for byte; a transaction that would leave two objects with one `uid`
   fails validation with the loader's `ref.duplicate`. An object that leaves
   its variant to its tile (FORMAT.md section 11.1) may have another one after
-  a move; a tool that means to keep it sets the object's `variant` too.
+  a move; a tool that means to keep it also sets the object's `variant`, and
+  removes its `mix` if it has one.
 - **Values** are a document and a `"pointer"`: an array of steps, each a key
   (a string), an array index (an integer from 0 to 250,000) or
   `{"id": "<identifier>"}`, the one array item that is an object whose `id`

@@ -126,7 +126,11 @@ of a `list` or `object` field. An object of a prototype with variants
 (FORMAT.md section 11.1) has the fields of the variant the compiler picked
 for it after its own, except those it sets itself, so readers draw it
 without knowing the rules; one whose own fields and variant set nothing has
-no fields. The mix or variant the source named is not stored. The
+no fields. The fields that variants add count towards the 16 MiB of their
+chunk's record, and over all chunks of a world they take at most 1 GiB, as
+encoded before compression: a compiler refuses a world with more, since the
+source holds a variant once, however many objects have it. The mix or variant
+the source named is not stored. The
 prototype's row in `definitions` keeps its `variants` and `mixes`, so a game
 that creates objects of its own can pick for them by the same rule. An
 object that a game moves keeps the fields its record gave it. `custom` is canonical JSON
