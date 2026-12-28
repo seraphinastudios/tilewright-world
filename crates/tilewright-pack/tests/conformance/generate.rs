@@ -4,8 +4,8 @@
 //! Generates the shared reader conformance fixtures: the pack compiled from
 //! `fixtures/basic`, deliberately broken copies of it, the pack compiled
 //! from `fixtures/variants`, and the manifest that says how each reads or
-//! must fail. Generation is deterministic: the fixture
-//! source, the compiler and the bundled SQLite and zstd fix every byte.
+//! must fail. Generation is deterministic: the fixture sources, the compiler
+//! and the bundled SQLite and zstd fix every byte.
 
 use crate::json::J;
 use rusqlite::{Connection, params};

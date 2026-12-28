@@ -752,8 +752,8 @@ fn typed_members<'a>(
 
 /// Checks an object's members against `schema`: each key is one of its
 /// fields and each value has that field's type. Missing required fields are
-/// one diagnostic at `owner`, or allowed without one. `accept` gets every member whose value is
-/// valid.
+/// one diagnostic at `owner`, or allowed without one. `accept` gets every
+/// member whose value is valid.
 ///
 /// The work is proportional to the members the object has, however many
 /// fields the schema requires. An object with every required field is not

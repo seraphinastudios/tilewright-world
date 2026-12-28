@@ -421,6 +421,8 @@ fn the_next_revision_is_what_a_full_load_gives_on_the_fixtures() {
         ("terrain", 5, 1),
         ("basic", 6, 3),
         ("terrain", 7, 3),
+        ("variants", 8, default),
+        ("variants", 9, 3),
     ] {
         let directory = tempfile::tempdir().unwrap();
         copy_tree(

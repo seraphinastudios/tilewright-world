@@ -5,7 +5,9 @@
 
 use super::{copy_tree, edit, load};
 use crate::{
-    DEFAULT_MIX, FieldValue, MAXIMUM_MIXES, Object, VariantChoice, World,
+    DEFAULT_MIX, FieldValue, LoadOptions, MAXIMUM_MIXES, Object, Overlay, SourceRoot,
+    VariantChoice, World,
+    index::{Holder, Role, Target},
     transitions::MAXIMUM_VARIANTS,
 };
 use std::{
@@ -365,4 +367,51 @@ fn a_variant_need_not_have_the_fields_an_object_must() {
                 && problem.path.starts_with("planes/")),
         "{found:?}"
     );
+}
+
+/// A reference in a variant is one of its prototype's: it must resolve, and
+/// the index has it.
+#[test]
+fn references_in_variants_are_checked_and_indexed() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/basic"),
+        root,
+    );
+    let path = "defs/proto/chest.jsonc";
+    let chest = "\"weight\": 12.5}";
+    let variants = ", \"variants\": {\"plain\": {}, \"rich\": {\"loot\": \"chest_common\"}}, \
+                    \"mixes\": {\"default\": {\"of\": [\"plain\", \"rich\"]}}";
+    edit(root, path, chest, &format!("{chest}{variants}"));
+    let (_, index) = crate::load_indexed_in(
+        &SourceRoot::new(root),
+        &LoadOptions::default(),
+        &Overlay::new(),
+    )
+    .unwrap();
+    let found: Vec<_> = index
+        .from(Holder::Definition {
+            kind: "proto",
+            id: "chest",
+        })
+        .filter(|reference| reference.role() == Role::Field { field: "loot" })
+        .map(|reference| reference.target())
+        .collect();
+    assert_eq!(
+        found,
+        [Target::Definition {
+            kind: "loot",
+            id: "chest_common"
+        }]
+    );
+    edit(
+        root,
+        path,
+        "\"loot\": \"chest_common\"",
+        "\"loot\": \"nothing\"",
+    );
+    let found = load(root).unwrap_err();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, "ref.unresolved");
 }
